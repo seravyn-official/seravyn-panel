@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SERAVYN - Admin Panel</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
+body{background:#0f0a1e;color:#fff;display:flex;min-height:100vh}
+.sidebar{width:240px;background:#1a1033;padding:20px}
+.sidebar h2{color:#a855f7;font-size:24px;margin-bottom:30px}
+.sidebar a{display:block;color:#d8b4fe;text-decoration:none;padding:12px;border-radius:8px;margin-bottom:8px;cursor:pointer}
+.sidebar a:hover,.sidebar a.active{background:#7c3aed;color:#fff}
+.main{flex:1;padding:20px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin-bottom:20px}
+.card{background:#1e1540;padding:20px;border-radius:12px}
+.card h3{color:#a855f7;font-size:13px}
+.card p{font-size:22px;margin-top:8px}
+.profit{color:#22c55e}
+.box{background:#1e1540;padding:20px;border-radius:12px;margin-bottom:20px}
+.box h3{margin-bottom:15px;color:#c084fc}
+input,select{width:100%;padding:12px;margin-bottom:12px;background:#0f0a1e;border:1px solid #7c3aed;color:#fff;border-radius:8px}
+button{background:#7c3aed;color:#fff;border:none;padding:10px 16px;border-radius:8px;cursor:pointer;font-weight:bold}
+.approve{background:#22c55e}.reject{background:#ef4444}.block{background:#f59e0b}
+table{width:100%;border-collapse:collapse}
+th,td{padding:12px;text-align:left;border-bottom:1px solid #333}
+th{color:#a855f7}
+@media(max-width:700px){body{flex-direction:column}.sidebar{width:100%}.cards{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="sidebar">
+<h2>SERAVYN ADMIN</h2>
+<a class="active" onclick="show('dash',this)">Dashboard</a>
+<a onclick="show('users',this)">Users</a>
+<a onclick="show('orders',this)">Orders</a>
+<a onclick="show('payments',this)">Payments</a>
+<a onclick="show('services',this)">Services</a>
+<a onclick="show('settings',this)">Settings</a>
+</div>
+<div class="main">
+<h1 style="margin-bottom:20px">Admin Dashboard</h1>
+
+<div id="dash">
+<div class="cards">
+<div class="card"><h3>Total Users</h3><p>0</p></div>
+<div class="card"><h3>Total Orders</h3><p>0</p></div>
+<div class="card"><h3>Total Revenue</h3><p>₹ 0</p></div>
+<div class="card"><h3>Total Profit</h3><p class="profit">₹ 0</p></div>
+</div>
+<div class="box"><h3>Pending Orders</h3><p>No pending orders</p></div>
+<div class="box"><h3>Pending Payments</h3><p>No pending payments</p></div>
+</div>
+
+<div id="users" style="display:none">
+<div class="box"><h3>Users Management</h3><input placeholder="Search by Username / Email / Mobile / Order ID">
+<table><tr><th>Username</th><th>Email</th><th>Mobile</th><th>Balance</th><th>Action</th></tr>
+<tr><td>testuser</td><td>test@gmail.com <button onclick="copyText('test@gmail.com')">Copy</button></td><td>9876543210 <button onclick="copyText('9876543210')">Copy</button></td><td>₹ 0</td><td><button>Add +</button> <button class="block">Block</button></td></tr>
+</table></div>
+</div>
+
+<div id="orders" style="display:none">
+<div class="box"><h3>Orders Management</h3>
+<table><tr><th>Order ID</th><th>Service</th><th>Charge</th><th>Profit</th><th>Action</th></tr>
+<tr><td>12345 <button onclick="copyText('12345')">Copy</button></td><td>Instagram Followers</td><td>₹ 80</td><td class="profit">₹ 30</td><td><button class="approve">Approve</button> <button class="reject">Reject</button></td></tr>
+</table></div>
+</div>
+
+<div id="payments" style="display:none">
+<div class="box"><h3>Payments Management</h3>
+<table><tr><th>Receipt</th><th>Amount</th><th>UTR</th><th>Action</th></tr>
+<tr><td>RC1001</td><td>₹ 500</td><td>123456 <button onclick="copyText('123456')">Copy</button></td><td><button class="approve">Approve</button> <button class="reject">Reject</button></td></tr>
+</table></div>
+</div>
+
+<div id="services" style="display:none">
+<div class="box"><h3>Add / Edit Service</h3>
+<input placeholder="Service Name - Example: Instagram Followers">
+<input placeholder="Provider Price - Example: 50">
+<input placeholder="Selling Price - Example: 80">
+<input placeholder="Profit % - Example: 60">
+<input placeholder="Min Quantity - Example: 100">
+<input placeholder="Max Quantity - Example: 10000">
+<button>Add Service</button>
+</div>
+<div class="box"><h3>Services List</h3><table><tr><th>ID</th><th>Service</th><th>Provider Price</th><th>Selling Price</th><th>Profit</th></tr><tr><td>101</td><td>Instagram Followers</td><td>₹ 50</td><td>₹ 80</td><td class="profit">₹ 30</td></tr></table></div>
+</div>
+
+<div id="settings" style="display:none">
+<div class="box"><h3>Settings - Manual Control - No Coding Needed</h3>
+<input placeholder="Panel Name - SERAVYN">
+<input placeholder="UPI ID">
+<input placeholder="QR Code Link">
+<input placeholder="WhatsApp Number">
+<input placeholder="Notice">
+<button>Save Settings</button><br><br>
+<button>Backup Download</button> <button>Maintenance Mode ON / OFF</button>
+</div>
+</div>
+
+</div>
+<script>
+function show(id,el){
+['dash','users','orders','payments','services','settings'].forEach(i=>document.getElementById(i).style.display='none');
+document.getElementById(id).style.display='block';
+document.querySelectorAll('.sidebar a').forEach(a=>a.classList.remove('active'));
+el.classList.add('active');
+}
+function copyText(t){navigator.clipboard.writeText(t);alert('Copied: '+t);}
+</script>
+</body>
+  </html>
