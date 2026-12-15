@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SERAVYN Panel</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Arial}
+body{background:#0f0f1a;color:#fff;padding:20px}
+.top{display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:28px;font-weight:900;letter-spacing:2px}
+.logo span{color:#a855f7}
+.card{background:#1a1a2e;border:1px solid #333;padding:20px;border-radius:16px;margin-top:20px}
+input{width:100%;padding:12px;margin:8px 0;border-radius:10px;border:1px solid #444;background:#111;color:#fff}
+button{width:100%;padding:13px;background:#a855f7;border:none;color:#fff;font-weight:bold;border-radius:10px;font-size:16px}
+.user{background:#222;padding:12px;border-radius:10px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="top"><div class="logo">SERA<span>VYN</span></div><div>● Online</div></div>
+<div class="card">
+<h3>Add User</h3>
+<input id="name" placeholder="Name লেখো">
+<input id="phone" placeholder="Phone Number">
+<button onclick="addUser()">Add User</button>
+</div>
+<div class="card">
+<h3>Users List</h3>
+<div id="list">Loading...</div>
+</div>
+<script>
+async function load(){
+  let r = await fetch("/api/users");
+  let d = await r.json();
+  document.getElementById("list").innerHTML = d.length ? d.map(u=>`<div class="user">👤 ${u.name} - ${u.phone}</div>`).join("") : "কোনো User নেই";
+}
+async function addUser(){
+  let name=document.getElementById("name").value;
+  let phone=document.getElementById("phone").value;
+  if(!name||!phone) return alert("Name + Phone দাও");
+  await fetch("/api/users",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,phone})});
+  document.getElementById("name").value="";document.getElementById("phone").value="";
+  load();
+}
+load();
+</script>
+</body>
+</html>
