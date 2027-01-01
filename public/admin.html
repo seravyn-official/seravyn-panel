@@ -141,6 +141,59 @@
           </button>
 
         </form>
+
+        <p style="text-align:center;margin-top:14px;">
+          <button
+            type="button"
+            class="admin-btn admin-btn-secondary"
+            id="admin-forgot-password-open"
+            style="width:100%;"
+          >
+            Forgot Password?
+          </button>
+        </p>
+
+        <form id="admin-forgot-password-form" class="admin-form admin-hidden">
+          <h3>Reset Admin Password</h3>
+          <p>Request an OTP sent to your registered email address.</p>
+
+          <div id="admin-forgot-password-message" class="admin-message"></div>
+
+          <label for="admin-forgot-otp">Email OTP</label>
+          <input
+            type="text"
+            id="admin-forgot-otp"
+            name="otp"
+            inputmode="numeric"
+            pattern="[0-9]{6}"
+            maxlength="6"
+            placeholder="Enter 6-digit OTP"
+            autocomplete="one-time-code"
+          >
+
+          <label for="admin-forgot-new-password">New Password</label>
+          <input
+            type="password"
+            id="admin-forgot-new-password"
+            name="newPassword"
+            minlength="8"
+            maxlength="128"
+            placeholder="Enter new password"
+            autocomplete="new-password"
+          >
+
+          <button type="button" class="admin-btn" id="admin-forgot-request-otp" style="width:100%;">
+            Send OTP
+          </button>
+
+          <button type="submit" class="admin-btn" style="width:100%;margin-top:10px;">
+            Reset Password
+          </button>
+
+          <button type="button" class="admin-btn admin-btn-secondary" id="admin-forgot-password-back" style="width:100%;margin-top:10px;">
+            Back to Login
+          </button>
+        </form>
       </div>
     </div>
   </section>
@@ -187,6 +240,9 @@
         <button type="button" data-admin-link="customizations">Design Customization</button>
         <button type="button" data-admin-link="pages">Page Customization</button>
         <button type="button" data-admin-link="languages">Language Management</button>
+
+        <div class="admin-sidebar-title">Account</div>
+        <button type="button" data-admin-link="account">Account Security</button>
 
       </aside>
 
@@ -462,8 +518,7 @@
               </div>
 
             </div>
-
-          </section>
+                      </section>
                     <!-- SERVICES -->
 
           <section data-admin-page="services">
@@ -665,38 +720,21 @@
 
               <h3>Maintenance Mode</h3>
 
-              <div class="admin-note">
-                When enabled, customers will see the maintenance screen.
-                Admin access must remain available.
-              </div>
+              <form id="maintenance-form" class="admin-form">
 
-              <label>
-                <input
-                  type="checkbox"
-                  id="maintenance-mode"
-                  name="maintenance_mode"
-                >
-                Enable Maintenance Mode
-              </label>
+                <label>
+                  <input type="checkbox" name="maintenance_mode">
+                  Enable Maintenance Mode
+                </label>
 
-              <label for="maintenance-message">
-                Maintenance Message
-              </label>
+                <label>Maintenance Message</label>
+                <textarea name="maintenance_message"></textarea>
 
-              <textarea
-                id="maintenance-message"
-                class="admin-input"
-                placeholder="Website is temporarily under maintenance."
-              ></textarea>
+                <button type="submit" class="admin-btn">
+                  Save Maintenance Settings
+                </button>
 
-              <button
-                type="button"
-                class="admin-btn"
-                id="save-maintenance-settings"
-              >
-                Save Maintenance Settings
-              </button>
-
+              </form>
             </div>
 
           </section>
@@ -708,84 +746,60 @@
 
             <div class="admin-card">
 
-              <h2>Website Design Customization</h2>
+              <h2>Design Customization</h2>
+              <p>Customize the appearance of your website.</p>
 
-              <p>
-                Customize the appearance of different website sections.
-              </p>
+              <form id="customization-form" class="admin-form">
 
-              <div class="settings-section">
-                <h3>Header Customization</h3>
-                <textarea
-                  class="admin-input"
-                  data-customization-key="header"
-                  placeholder="Header customization settings"
-                ></textarea>
-              </div>
+                <label>Header Background</label>
+                <input type="color" name="header_bg">
 
-              <div class="settings-section">
-                <h3>Footer Customization</h3>
-                <textarea
-                  class="admin-input"
-                  data-customization-key="footer"
-                  placeholder="Footer text, logo, color and social links"
-                ></textarea>
-              </div>
+                <label>Header Text Color</label>
+                <input type="color" name="header_text">
 
-              <div class="settings-section">
-                <h3>Homepage Customization</h3>
-                <textarea
-                  class="admin-input"
-                  data-customization-key="homepage"
-                  placeholder="Homepage banners, headings, images and sections"
-                ></textarea>
-              </div>
+                <label>Footer Background</label>
+                <input type="color" name="footer_bg">
 
-              <div class="settings-section">
-                <h3>Login & Registration Design</h3>
-                <textarea
-                  class="admin-input"
-                  data-customization-key="login"
-                  placeholder="Login and registration design settings"
-                ></textarea>
-              </div>
+                <label>Footer Text Color</label>
+                <input type="color" name="footer_text">
 
-              <div class="settings-section">
-                <h3>Typography</h3>
-                <textarea
-                  class="admin-input"
-                  data-customization-key="typography"
-                  placeholder="Website fonts and text sizes"
-                ></textarea>
-              </div>
+                <label>Primary Color</label>
+                <input type="color" name="primary_color">
 
-              <div class="settings-section">
-                <h3>Light Theme Colors</h3>
-                <textarea
-                  class="admin-input"
-                  data-customization-key="theme_light"
-                  placeholder="Light theme color settings"
-                ></textarea>
-              </div>
+                <label>Secondary Color</label>
+                <input type="color" name="secondary_color">
 
-              <div class="settings-section">
-                <h3>Dark Theme Colors</h3>
-                <textarea
-                  class="admin-input"
-                  data-customization-key="theme_dark"
-                  placeholder="Dark theme color settings"
-                ></textarea>
-              </div>
+                <label>Font Family</label>
+                <input type="text" name="font_family">
 
-              <div class="settings-section">
-                <h3>WhatsApp Button</h3>
-                <textarea
-                  class="admin-input"
-                  data-customization-key="whatsapp_button"
-                  placeholder="Button text, icon, color, position and visibility"
-                ></textarea>
-              </div>
+                <button type="submit" class="admin-btn">
+                  Save Design
+                </button>
 
+              </form>
+            </div>
+
+
+            <div class="admin-card">
+
+              <h3>Dark Mode Colors</h3>
+
+              <form id="dark-customization-form" class="admin-form">
+
+                <label>Dark Background</label>
+                <input type="color" name="dark_bg">
+
+                <label>Dark Text Color</label>
+                <input type="color" name="dark_text">
+
+                <label>Dark Primary Color</label>
+                <input type="color" name="dark_primary">
+
+                <button type="submit" class="admin-btn">
+                  Save Dark Mode Design
+                </button>
+
+              </form>
             </div>
 
           </section>
@@ -797,42 +811,37 @@
 
             <div class="admin-card">
 
-              <h2>Customer Panel Page Customization</h2>
+              <h2>Page Customization</h2>
+              <p>Customize individual customer panel pages.</p>
 
-              <p>
-                Manage the content and design of individual customer pages.
-              </p>
+              <form id="page-customization-form" class="admin-form">
 
-              <div class="admin-note">
-                Page URLs and slugs remain fixed.
-                Each page can have its own customization.
-              </div>
+                <label>Select Page</label>
+                <select name="page" required>
+                  <option value="dashboard">Dashboard</option>
+                  <option value="services">Services</option>
+                  <option value="orders">Orders</option>
+                  <option value="wallet">Wallet</option>
+                  <option value="profile">Profile</option>
+                </select>
 
-              <div class="admin-table-wrapper">
+                <label>Page Heading</label>
+                <input type="text" name="heading">
 
-                <table
-                  class="admin-table"
-                  id="page-customizations-table"
-                >
+                <label>Page Description</label>
+                <textarea name="description"></textarea>
 
-                  <thead>
-                    <tr>
-                      <th>Page</th>
-                      <th>Slug</th>
-                      <th>Customization</th>
-                    </tr>
-                  </thead>
+                <label>Page Background Color</label>
+                <input type="color" name="background_color">
 
-                  <tbody>
-                    <tr>
-                      <td colspan="3">Loading page settings...</td>
-                    </tr>
-                  </tbody>
+                <label>Page Text Color</label>
+                <input type="color" name="text_color">
 
-                </table>
+                <button type="submit" class="admin-btn">
+                  Save Page Customization
+                </button>
 
-              </div>
-
+              </form>
             </div>
 
           </section>
@@ -845,22 +854,43 @@
             <div class="admin-card">
 
               <h2>Language Management</h2>
+              <p>Manage customer panel translations.</p>
 
-              <p>Manage customer-facing translations.</p>
+              <form id="translation-form" class="admin-form">
 
-              <div class="admin-note">
-                Supported languages: Bengali, English and Hindi.
-              </div>
+                <label>Language</label>
+                <select name="language" required>
+                  <option value="bn">Bengali</option>
+                  <option value="en">English</option>
+                  <option value="hi">Hindi</option>
+                </select>
+
+                <label>Translation Key</label>
+                <input type="text" name="key" required>
+
+                <label>Translated Text</label>
+                <textarea name="value" required></textarea>
+
+                <button type="submit" class="admin-btn">
+                  Save Translation
+                </button>
+
+              </form>
+            </div>
+
+
+            <div class="admin-card">
+
+              <h3>Existing Translations</h3>
 
               <div class="admin-table-wrapper">
-
                 <table class="admin-table" id="translations-table">
 
                   <thead>
                     <tr>
                       <th>Language</th>
-                      <th>Translation Key</th>
-                      <th>Displayed Text</th>
+                      <th>Key</th>
+                      <th>Translation</th>
                     </tr>
                   </thead>
 
@@ -871,8 +901,67 @@
                   </tbody>
 
                 </table>
-
               </div>
+
+            </div>
+
+          </section>
+
+
+          <!-- ACCOUNT SECURITY -->
+
+          <section data-admin-page="account">
+
+            <div class="admin-card">
+
+              <h2>Account Security</h2>
+              <p>
+                Change your account password using an OTP sent
+                to your registered email address.
+              </p>
+
+              <div id="admin-change-password-message" class="admin-message"></div>
+
+              <form id="admin-change-password-form" class="admin-form">
+
+                <label for="admin-change-password-otp">Email OTP</label>
+                <input
+                  type="text"
+                  id="admin-change-password-otp"
+                  name="otp"
+                  inputmode="numeric"
+                  pattern="[0-9]{6}"
+                  maxlength="6"
+                  placeholder="Enter 6-digit OTP"
+                  autocomplete="one-time-code"
+                  required
+                >
+
+                <label for="admin-change-new-password">New Password</label>
+                <input
+                  type="password"
+                  id="admin-change-new-password"
+                  name="newPassword"
+                  minlength="8"
+                  maxlength="128"
+                  placeholder="Enter new password"
+                  autocomplete="new-password"
+                  required
+                >
+
+                <button
+                  type="button"
+                  class="admin-btn"
+                  id="admin-change-request-otp"
+                >
+                  Send OTP
+                </button>
+
+                <button type="submit" class="admin-btn">
+                  Change Password
+                </button>
+
+              </form>
 
             </div>
 
@@ -886,8 +975,6 @@
 
   </div>
 
-
-  <!-- ADMIN JAVASCRIPT -->
 
   <script src="/js/admin.js"></script>
 
