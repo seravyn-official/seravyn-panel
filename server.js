@@ -14,6 +14,7 @@ import adminRoutes from "./routes/admin.js";
 import settingsRoutes from "./routes/settings.js";
 import profileRoutes from "./routes/profile.js";
 import languageRoutes from "./routes/languages.js";
+import adminProfileRoutes from "./routes/admin-profile.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -49,10 +50,13 @@ async function maintenanceMiddleware(req, res, next) {
   try {
     const requestPath = req.path;
 
-    // These routes must remain available during maintenance.
+    // Authentication and recovery routes remain available.
     const allowedRoutes = [
       "/settings/public",
-      "/auth/admin/login"
+      "/auth/admin/login",
+      "/auth/admin/setup",
+      "/auth/admin/forgot-password/request-otp",
+      "/auth/admin/forgot-password/verify-otp"
     ];
 
     if (allowedRoutes.includes(requestPath)) {
@@ -62,6 +66,7 @@ async function maintenanceMiddleware(req, res, next) {
     // Admin-only API route groups.
     const adminPrefixes = [
       "/admin",
+      "/admin-profile",
       "/settings/admin",
       "/languages/admin"
     ];
@@ -140,6 +145,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/settings", settingsRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/languages", languageRoutes);
+app.use("/api/admin-profile", adminProfileRoutes);
 
 // Customer website
 app.get("/", (req, res) => {
@@ -149,14 +155,13 @@ app.get("/", (req, res) => {
 });
 
 // Admin Panel
-// Maintenance Mode চালু থাকলেও এই পেজ খোলা যাবে।
 app.get("/admin", (req, res) => {
   res.sendFile(
     path.join(__dirname, "public", "admin.html")
   );
 });
 
-// Static files: CSS, JavaScript, images and uploads.
+// Static files
 app.use(
   express.static(path.join(__dirname, "public"))
 );
