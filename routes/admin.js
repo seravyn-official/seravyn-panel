@@ -1,96 +1,85 @@
 
 import express from "express";
 import bcrypt from "bcryptjs";
+import ExcelJS from "exceljs";
 
 import { db } from "../config/database.js";
 import { requireAdmin } from "../middleware/auth.js";
 
 const router = express.Router();
 
-// All Admin routes require Admin authentication
 router.use(requireAdmin);
 
-// Ensure customer name column exists
-async function ensureCustomerNameColumn() {
-  const result = await db.execute("PRAGMA table_info(users)");
+/* =========================================
+   HELPER FUNCTIONS
+========================================= */
 
-  const exists = result.rows.some(
-    (row) => row.name === "name"
-  );
-
-  if (!exists) {
-    await db.execute(
-      "ALTER TABLE users ADD COLUMN name TEXT DEFAULT ''"
-    );
-  }
+function validId(value) {
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-// Ensure main settings row exists
-async function ensureSettingsRow() {
-  await db.execute(`
-    INSERT INTO settings (id)
-    SELECT 1
-    WHERE NOT EXISTS (
-      SELECT 1 FROM settings WHERE id = 1
-    )
-  `);
+function validMoney(value) {
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount > 0 && amount <= 1000000000;
 }
 
-// Admin Dashboard Stats
+function sendError(res, error, message = "অনুরোধটি সম্পন্ন করা যায়নি।") {
+  console.error("Admin API Error:", error);
+  return res.status(500).json({
+    success: false,
+    message
+  });
+}
+
+/* =========================================
+   DASHBOARD STATISTICS
+========================================= */
+
 router.get("/stats", async (req, res) => {
   try {
-    const users = await db.execute(
-      "SELECT COUNT(*) AS total FROM users"
-    );
+    const [users, orders, revenue, profit] = await Promise.all([
+      db.execute("SELECT COUNT(*) AS total FROM users"),
+      db.execute("SELECT COUNT(*) AS total FROM orders"),
+      db.execute(`
+        SELECT COALESCE(SUM(amount), 0) AS total
+        FROM payments
+        WHERE LOWER(status) = 'approved'
+      `),
+      db.execute(`
+        SELECT COALESCE(
+          SUM(
+            CASE
+              WHEN s.id IS NOT NULL
+              THEN (s.profit * o.quantity / 1000.0)
+              ELSE 0
+            END
+          ), 0
+        ) AS total
+        FROM orders o
+        LEFT JOIN services s ON s.id = o.service_id
+        WHERE LOWER(o.status) = 'completed'
+      `)
+    ]);
 
-    const orders = await db.execute(
-      "SELECT COUNT(*) AS total FROM orders"
-    );
-
-    const revenue = await db.execute(`
-      SELECT COALESCE(SUM(amount), 0) AS total
-      FROM payments
-      WHERE status = 'Approved'
-    `);
-
-    const profit = await db.execute(`
-      SELECT COALESCE(
-        SUM(services.profit * orders.quantity / 1000),
-        0
-      ) AS total
-      FROM orders
-      INNER JOIN services
-        ON services.name = orders.service_name
-      WHERE orders.status = 'Completed'
-    `);
-
-    return res.json({
+    res.json({
       success: true,
-      total_users: Number(users.rows[0].total) || 0,
-      total_orders: Number(orders.rows[0].total) || 0,
-      total_revenue: Number(revenue.rows[0].total) || 0,
-      total_profit: Number(profit.rows[0].total) || 0
+      total_users: Number(users.rows[0].total || 0),
+      total_orders: Number(orders.rows[0].total || 0),
+      total_revenue: Number(revenue.rows[0].total || 0),
+      total_profit: Number(profit.rows[0].total || 0)
     });
-
   } catch (error) {
-    console.error("Admin Stats Error:", error.message);
-
-    return res.status(500).json({
-      success: false,
-      total_users: 0,
-      total_orders: 0,
-      total_revenue: 0,
-      total_profit: 0
-    });
+    return sendError(res, error, "Dashboard তথ্য লোড করা যায়নি।");
   }
 });
 
+/* =========================================
+   CUSTOMER LIST
+========================================= */
 
-// Get All Customers
 router.get("/users", async (req, res) => {
   try {
-    await ensureCustomerNameColumn();
-
     const result = await db.execute(`
       SELECT
         id,
@@ -105,26 +94,102 @@ router.get("/users", async (req, res) => {
       ORDER BY created_at DESC
     `);
 
-    return res.json({
+    res.json({
       success: true,
       users: result.rows
     });
-
   } catch (error) {
-    console.error("Get Customers Error:", error.message);
-
-    return res.status(500).json({
-      success: false,
-      users: []
-    });
+    return sendError(res, error, "Customer তালিকা লোড করা যায়নি।");
   }
 });
 
+/* =========================================
+   EXPORT CUSTOMERS TO EXCEL
+   Register before /users/:user_id
+========================================= */
 
-// Get Single Customer Details
+router.get("/users/export", async (req, res) => {
+  try {
+    const format = String(req.query.format || "").toLowerCase();
+
+    if (format !== "xlsx") {
+      return res.status(400).json({
+        success: false,
+        message: "শুধুমাত্র Excel export সমর্থিত।"
+      });
+    }
+
+    const result = await db.execute(`
+      SELECT
+        id,
+        name,
+        username,
+        email,
+        mobile,
+        balance,
+        CASE
+          WHEN is_blocked = 1 THEN 'Blocked'
+          ELSE 'Active'
+        END AS account_status,
+        created_at
+      FROM users
+      ORDER BY created_at DESC
+    `);
+
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet("Customers");
+
+    sheet.columns = [
+      { header: "ID", key: "id", width: 10 },
+      { header: "Name", key: "name", width: 24 },
+      { header: "Username", key: "username", width: 22 },
+      { header: "Email", key: "email", width: 32 },
+      { header: "Mobile", key: "mobile", width: 18 },
+      { header: "Balance (INR)", key: "balance", width: 18 },
+      { header: "Status", key: "account_status", width: 16 },
+      { header: "Created At", key: "created_at", width: 24 }
+    ];
+
+    sheet.addRows(result.rows.map(row => ({
+      ...row,
+      balance: Number(row.balance || 0)
+    })));
+
+    sheet.getRow(1).font = { bold: true };
+    sheet.views = [{ state: "frozen", ySplit: 1 }];
+
+    const buffer = await workbook.xlsx.writeBuffer();
+
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+
+    res.setHeader(
+      "Content-Disposition",
+      'attachment; filename="seravyn-customers.xlsx"'
+    );
+
+    res.send(Buffer.from(buffer));
+  } catch (error) {
+    return sendError(res, error, "Excel ফাইল তৈরি করা যায়নি।");
+  }
+});
+
+/* =========================================
+   GET SINGLE CUSTOMER
+========================================= */
+
 router.get("/users/:user_id", async (req, res) => {
   try {
-    await ensureCustomerNameColumn();
+    const userId = validId(req.params.user_id);
+
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        message: "Customer ID সঠিক নয়।"
+      });
+    }
 
     const result = await db.execute({
       sql: `
@@ -139,319 +204,280 @@ router.get("/users/:user_id", async (req, res) => {
           created_at
         FROM users
         WHERE id = ?
+        LIMIT 1
       `,
-      args: [req.params.user_id]
+      args: [userId]
     });
 
     if (!result.rows.length) {
       return res.status(404).json({
         success: false,
-        message: "Customer not found"
+        message: "Customer পাওয়া যায়নি।"
       });
     }
 
-    return res.json({
+    res.json({
       success: true,
       user: result.rows[0]
     });
-
   } catch (error) {
-    console.error("Get Customer Error:", error.message);
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to get customer"
-    });
+    return sendError(res, error, "Customer তথ্য পাওয়া যায়নি।");
   }
 });
 
+/* =========================================
+   UPDATE CUSTOMER DETAILS
+========================================= */
 
-// Update Customer Details
 router.put("/users/:user_id", async (req, res) => {
   try {
-    await ensureCustomerNameColumn();
+    const userId = validId(req.params.user_id);
 
-    const userId = Number(req.params.user_id);
-
-    if (!Number.isInteger(userId) || userId <= 0) {
+    if (!userId) {
       return res.status(400).json({
         success: false,
-        message: "Invalid customer ID"
+        message: "Customer ID সঠিক নয়।"
       });
     }
 
-    const allowedFields = [
-      "name",
-      "username",
-      "email",
-      "mobile"
-    ];
+    const name = String(req.body.name || "").trim();
+    const username = String(req.body.username || "").trim();
+    const email = String(req.body.email || "").trim().toLowerCase();
+    const mobile = String(req.body.mobile || "").trim();
 
-    const updates = [];
-    const args = [];
-
-    for (const field of allowedFields) {
-      if (Object.hasOwn(req.body, field)) {
-        const value = String(req.body[field] ?? "").trim();
-
-        if (value.length > 255) {
-          return res.status(400).json({
-            success: false,
-            message: `${field} is too long`
-          });
-        }
-
-        if (
-          ["username", "email", "mobile"].includes(field) &&
-          !value
-        ) {
-          return res.status(400).json({
-            success: false,
-            message: `${field} cannot be empty`
-          });
-        }
-
-        if (field === "email" && value &&
-            !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-          return res.status(400).json({
-            success: false,
-            message: "Invalid email address"
-          });
-        }
-
-        updates.push(`${field} = ?`);
-        args.push(value);
-      }
-    }
-
-    if (!updates.length) {
+    if (!name || !username || !email || !mobile) {
       return res.status(400).json({
         success: false,
-        message: "No customer details provided"
+        message: "সব Customer তথ্য পূরণ করুন।"
       });
     }
 
-    updates.push("updated_at = CURRENT_TIMESTAMP");
-    args.push(userId);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({
+        success: false,
+        message: "সঠিক Email Address দিন।"
+      });
+    }
 
-    const result = await db.execute({
-      sql: `
-        UPDATE users
-        SET ${updates.join(", ")}
-        WHERE id = ?
-      `,
-      args
+    const existing = await db.execute({
+      sql: "SELECT id FROM users WHERE id = ? LIMIT 1",
+      args: [userId]
     });
 
-    if (Number(result.rowsAffected) !== 1) {
+    if (!existing.rows.length) {
       return res.status(404).json({
         success: false,
-        message: "Customer not found"
+        message: "Customer পাওয়া যায়নি।"
       });
     }
 
-    return res.json({
-      success: true,
-      message: "Customer details updated successfully"
+    await db.execute({
+      sql: `
+        UPDATE users
+        SET
+          name = ?,
+          username = ?,
+          email = ?,
+          mobile = ?,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `,
+      args: [name, username, email, mobile, userId]
     });
 
-  } catch (error) {
-    console.error("Update Customer Error:", error.message);
+    const updated = await db.execute({
+      sql: `
+        SELECT id, name, username, email, mobile, balance, is_blocked
+        FROM users
+        WHERE id = ?
+      `,
+      args: [userId]
+    });
 
+    res.json({
+      success: true,
+      message: "Customer তথ্য আপডেট হয়েছে।",
+      user: updated.rows[0]
+    });
+  } catch (error) {
     if (
-      error.code === "SQLITE_CONSTRAINT_UNIQUE" ||
-      error.code === "SQLITE_CONSTRAINT"
+      error.message?.includes("UNIQUE constraint failed") ||
+      error.message?.includes("unique constraint")
     ) {
       return res.status(409).json({
         success: false,
-        message: "Username, email or mobile number already exists"
+        message: "Username, Email অথবা Mobile Number আগে থেকেই ব্যবহৃত হচ্ছে।"
       });
     }
 
-    return res.status(500).json({
-      success: false,
-      message: "Customer update failed"
-    });
+    return sendError(res, error, "Customer তথ্য আপডেট করা যায়নি।");
   }
 });
 
+/* =========================================
+   RESET CUSTOMER PASSWORD
+========================================= */
 
-// Reset Customer Password
 router.post("/users/:user_id/reset-password", async (req, res) => {
   try {
-    const userId = Number(req.params.user_id);
-    const password = req.body.password;
+    const userId = validId(req.params.user_id);
+    const password = String(req.body.password || "");
 
-    if (!Number.isInteger(userId) || userId <= 0) {
+    if (!userId) {
       return res.status(400).json({
         success: false,
-        message: "Invalid customer ID"
+        message: "Customer ID সঠিক নয়।"
       });
     }
 
-    if (typeof password !== "string" || password.length < 8) {
+    if (password.length < 8 || password.length > 128) {
       return res.status(400).json({
         success: false,
-        message: "Password must contain at least 8 characters"
+        message: "পাসওয়ার্ড ৮ থেকে ১২৮ অক্ষরের মধ্যে হতে হবে।"
       });
     }
 
-    const hashedPassword = await bcrypt.hash(password, 12);
-
-    const result = await db.execute({
-      sql: `
-        UPDATE users
-        SET password = ?,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-      `,
-      args: [hashedPassword, userId]
+    const existing = await db.execute({
+      sql: "SELECT id FROM users WHERE id = ? LIMIT 1",
+      args: [userId]
     });
 
-    if (Number(result.rowsAffected) !== 1) {
+    if (!existing.rows.length) {
       return res.status(404).json({
         success: false,
-        message: "Customer not found"
+        message: "Customer পাওয়া যায়নি।"
       });
     }
 
-    return res.json({
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    await db.execute({
+      sql: `
+        UPDATE users
+        SET password_hash = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `,
+      args: [passwordHash, userId]
+    });
+
+    res.json({
       success: true,
-      message: "Customer password updated successfully"
+      message: "Customer Password পরিবর্তন হয়েছে।"
     });
-
   } catch (error) {
-    console.error("Reset Password Error:", error.message);
-
-    return res.status(500).json({
-      success: false,
-      message: "Password update failed"
-    });
+    return sendError(res, error, "Password পরিবর্তন করা যায়নি।");
   }
 });
 
+/* =========================================
+   ADD CUSTOMER WALLET BALANCE
+========================================= */
 
-// Add Balance
 router.post("/add-balance", async (req, res) => {
   try {
-    const userId = Number(req.body.user_id);
+    const userId = validId(req.body.user_id);
     const amount = Number(req.body.amount);
 
-    if (
-      !Number.isInteger(userId) ||
-      userId <= 0 ||
-      !Number.isFinite(amount) ||
-      amount <= 0
-    ) {
+    if (!userId || !validMoney(amount)) {
       return res.status(400).json({
         success: false,
-        message: "Valid customer and amount are required"
+        message: "Customer ID অথবা Amount সঠিক নয়।"
       });
     }
-
-    const finalAmount = Math.round(amount * 100) / 100;
 
     const result = await db.execute({
       sql: `
         UPDATE users
-        SET balance = ROUND(balance + ?, 2),
+        SET balance = COALESCE(balance, 0) + ?,
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `,
-      args: [finalAmount, userId]
+      args: [amount, userId]
     });
 
-    if (Number(result.rowsAffected) !== 1) {
+    if (Number(result.rowsAffected) === 0) {
       return res.status(404).json({
         success: false,
-        message: "Customer not found"
+        message: "Customer পাওয়া যায়নি।"
       });
     }
 
-    return res.json({
+    res.json({
       success: true,
-      message: "Balance added successfully"
+      message: "Customer Wallet Balance যোগ হয়েছে।"
     });
-
   } catch (error) {
-    console.error("Add Balance Error:", error.message);
-
-    return res.status(500).json({
-      success: false,
-      message: "Balance addition failed"
-    });
+    return sendError(res, error, "Balance যোগ করা যায়নি।");
   }
 });
 
+/* =========================================
+   DEDUCT CUSTOMER WALLET BALANCE
+========================================= */
 
-// Deduct Balance
 router.post("/deduct-balance", async (req, res) => {
   try {
-    const userId = Number(req.body.user_id);
+    const userId = validId(req.body.user_id);
     const amount = Number(req.body.amount);
 
-    if (
-      !Number.isInteger(userId) ||
-      userId <= 0 ||
-      !Number.isFinite(amount) ||
-      amount <= 0
-    ) {
+    if (!userId || !validMoney(amount)) {
       return res.status(400).json({
         success: false,
-        message: "Valid customer and amount are required"
+        message: "Customer ID অথবা Amount সঠিক নয়।"
       });
     }
-
-    const finalAmount = Math.round(amount * 100) / 100;
 
     const result = await db.execute({
       sql: `
         UPDATE users
-        SET balance = ROUND(balance - ?, 2),
+        SET balance = balance - ?,
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
-          AND balance >= ?
+          AND COALESCE(balance, 0) >= ?
       `,
-      args: [finalAmount, userId, finalAmount]
+      args: [amount, userId, amount]
     });
 
-    if (Number(result.rowsAffected) !== 1) {
+    if (Number(result.rowsAffected) === 0) {
+      const user = await db.execute({
+        sql: "SELECT id, balance FROM users WHERE id = ? LIMIT 1",
+        args: [userId]
+      });
+
+      if (!user.rows.length) {
+        return res.status(404).json({
+          success: false,
+          message: "Customer পাওয়া যায়নি।"
+        });
+      }
+
       return res.status(400).json({
         success: false,
-        message: "Customer not found or insufficient wallet balance"
+        message: "Customer-এর Wallet-এ পর্যাপ্ত Balance নেই।"
       });
     }
 
-    return res.json({
+    res.json({
       success: true,
-      message: "Balance deducted successfully"
+      message: "Customer Wallet Balance কেটে নেওয়া হয়েছে।"
     });
-
   } catch (error) {
-    console.error("Deduct Balance Error:", error.message);
-
-    return res.status(500).json({
-      success: false,
-      message: "Balance deduction failed"
-    });
+    return sendError(res, error, "Balance কাটা যায়নি।");
   }
 });
 
+/* =========================================
+   BLOCK / UNBLOCK CUSTOMER
+========================================= */
 
-// Block / Unblock Customer
 router.post("/block-user", async (req, res) => {
   try {
-    const userId = Number(req.body.user_id);
-    const block = req.body.block;
+    const userId = validId(req.body.user_id);
 
-    if (
-      !Number.isInteger(userId) ||
-      userId <= 0 ||
-      typeof block !== "boolean"
-    ) {
+    if (!userId || typeof req.body.block !== "boolean") {
       return res.status(400).json({
         success: false,
-        message: "Valid customer ID and block status are required"
+        message: "সঠিক Customer ID এবং Block Status দিন।"
       });
     }
 
@@ -462,162 +488,234 @@ router.post("/block-user", async (req, res) => {
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `,
-      args: [block ? 1 : 0, userId]
+      args: [req.body.block ? 1 : 0, userId]
     });
 
-    if (Number(result.rowsAffected) !== 1) {
+    if (Number(result.rowsAffected) === 0) {
       return res.status(404).json({
         success: false,
-        message: "Customer not found"
+        message: "Customer পাওয়া যায়নি।"
       });
     }
 
-    return res.json({
+    res.json({
       success: true,
-      message: block
-        ? "Customer blocked successfully"
-        : "Customer unblocked successfully"
+      message: req.body.block
+        ? "Customer Account Block করা হয়েছে।"
+        : "Customer Account Unblock করা হয়েছে।"
     });
-
   } catch (error) {
-    console.error("Block Customer Error:", error.message);
-
-    return res.status(500).json({
-      success: false,
-      message: "Customer status update failed"
-    });
+    return sendError(res, error, "Account Status পরিবর্তন করা যায়নি।");
   }
 });
 
+/* =========================================
+   PERMANENTLY DELETE CUSTOMER
+   Deletes all customer-related records.
+========================================= */
 
-// Get Website Settings
-router.get("/settings", async (req, res) => {
-  try {
-    await ensureSettingsRow();
+router.delete("/users/:user_id", async (req, res) => {
+  const userId = validId(req.params.user_id);
 
-    const result = await db.execute(
-      "SELECT * FROM settings WHERE id = 1"
-    );
-
-    return res.json({
-      success: true,
-      settings: result.rows[0] || {}
-    });
-
-  } catch (error) {
-    console.error("Get Settings Error:", error.message);
-
-    return res.status(500).json({
+  if (!userId) {
+    return res.status(400).json({
       success: false,
-      settings: {}
+      message: "Customer ID সঠিক নয়।"
     });
   }
-});
 
+  let transaction;
 
-// Update Website Settings
-router.post("/settings", async (req, res) => {
   try {
-    await ensureSettingsRow();
+    const existing = await db.execute({
+      sql: "SELECT id FROM users WHERE id = ? LIMIT 1",
+      args: [userId]
+    });
 
-    const allowedFields = [
-      "panel_name",
-      "upi_id",
-      "whatsapp",
-      "notice",
-      "logo",
-      "favicon",
-      "browser_title",
-      "meta_description",
-      "seo_keywords"
-    ];
+    if (!existing.rows.length) {
+      return res.status(404).json({
+        success: false,
+        message: "Customer পাওয়া যায়নি।"
+      });
+    }
 
-    const updates = [];
-    const args = [];
+    transaction = await db.transaction("write");
 
-    for (const field of allowedFields) {
-      if (Object.hasOwn(req.body, field)) {
-        const value = String(req.body[field] ?? "");
+    // Remove customer's OTP records.
+    await transaction.execute({
+      sql: "DELETE FROM otp_codes WHERE account_id = ?",
+      args: [userId]
+    });
 
-        if (value.length > 10000) {
-          return res.status(400).json({
-            success: false,
-            message: `${field} is too long`
-          });
-        }
+    // Remove customer's daily action limits.
+    await transaction.execute({
+      sql: "DELETE FROM daily_action_limits WHERE account_id = ?",
+      args: [userId]
+    });
 
-        updates.push(`${field} = ?`);
-        args.push(value);
+    // Remove wallet transaction history.
+    await transaction.execute({
+      sql: "DELETE FROM wallet_transactions WHERE user_id = ?",
+      args: [userId]
+    });
+
+    // Remove payment records and UTR records.
+    await transaction.execute({
+      sql: "DELETE FROM payments WHERE user_id = ?",
+      args: [userId]
+    });
+
+    // Remove all customer orders.
+    await transaction.execute({
+      sql: "DELETE FROM orders WHERE user_id = ?",
+      args: [userId]
+    });
+
+    // Finally remove the customer account and wallet balance.
+    await transaction.execute({
+      sql: "DELETE FROM users WHERE id = ?",
+      args: [userId]
+    });
+
+    await transaction.commit();
+
+    res.json({
+      success: true,
+      message: "Customer এবং তার সমস্ত সংশ্লিষ্ট তথ্য স্থায়ীভাবে মুছে ফেলা হয়েছে।"
+    });
+  } catch (error) {
+    if (transaction) {
+      try {
+        await transaction.rollback();
+      } catch (rollbackError) {
+        console.error("Customer delete rollback failed:", rollbackError);
       }
     }
 
-    const currentResult = await db.execute(
-      "SELECT min_add_funds, max_add_funds FROM settings WHERE id = 1"
+    return sendError(
+      res,
+      error,
+      "Customer Delete করা যায়নি। কোনো তথ্য মুছে ফেলা হয়েছে বলে ধরে নেবেন না।"
+    );
+  } finally {
+    if (transaction) {
+      try {
+        await transaction.close();
+      } catch (closeError) {
+        console.error("Transaction close failed:", closeError);
+      }
+    }
+  }
+});
+
+/* =========================================
+   GET WEBSITE SETTINGS
+========================================= */
+
+router.get("/settings", async (req, res) => {
+  try {
+    const result = await db.execute(
+      "SELECT * FROM settings WHERE id = 1 LIMIT 1"
     );
 
-    const current = currentResult.rows[0];
+    res.json({
+      success: true,
+      settings: result.rows[0] || {}
+    });
+  } catch (error) {
+    return sendError(res, error, "Website Settings লোড করা যায়নি।");
+  }
+});
 
-    const minAmount = Object.hasOwn(req.body, "min_add_funds")
-      ? Number(req.body.min_add_funds)
-      : Number(current.min_add_funds);
+/* =========================================
+   UPDATE WEBSITE SETTINGS
+========================================= */
 
-    const maxAmount = Object.hasOwn(req.body, "max_add_funds")
-      ? Number(req.body.max_add_funds)
-      : Number(current.max_add_funds);
+router.post("/settings", async (req, res) => {
+  try {
+    const body = req.body || {};
+
+    const panelName = String(body.panel_name ?? "SERAVYN").trim();
+    const upiId = String(body.upi_id ?? "").trim();
+
+    // Supports both existing admin form field names.
+    const whatsapp = String(
+      body.whatsapp ?? body.whatsapp_number ?? ""
+    ).trim();
+
+    const notice = String(body.notice ?? "");
+    const logo = String(body.logo ?? "");
+    const favicon = String(body.favicon ?? "");
+    const browserTitle = String(body.browser_title ?? "");
+    const metaDescription = String(body.meta_description ?? "");
+    const seoKeywords = String(body.seo_keywords ?? "");
+
+    const minAddFunds = Number(body.min_add_funds);
+    const maxAddFunds = Number(body.max_add_funds);
+
+    if (!panelName || panelName.length > 150) {
+      return res.status(400).json({
+        success: false,
+        message: "Website Name সঠিক নয়।"
+      });
+    }
 
     if (
-      !Number.isFinite(minAmount) ||
-      !Number.isFinite(maxAmount) ||
-      minAmount <= 0 ||
-      maxAmount < minAmount
+      !Number.isFinite(minAddFunds) ||
+      !Number.isFinite(maxAddFunds) ||
+      minAddFunds < 0 ||
+      maxAddFunds < minAddFunds
     ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid minimum or maximum Add Funds limit"
+        message: "Minimum এবং Maximum Add Funds Amount সঠিক নয়।"
       });
     }
-
-    if (Object.hasOwn(req.body, "min_add_funds")) {
-      updates.push("min_add_funds = ?");
-      args.push(minAmount);
-    }
-
-    if (Object.hasOwn(req.body, "max_add_funds")) {
-      updates.push("max_add_funds = ?");
-      args.push(maxAmount);
-    }
-
-    if (!updates.length) {
-      return res.status(400).json({
-        success: false,
-        message: "No settings provided"
-      });
-    }
-
-    args.push(1);
 
     await db.execute({
       sql: `
         UPDATE settings
-        SET ${updates.join(", ")}
-        WHERE id = ?
+        SET
+          panel_name = ?,
+          upi_id = ?,
+          whatsapp = ?,
+          notice = ?,
+          logo = ?,
+          favicon = ?,
+          browser_title = ?,
+          meta_description = ?,
+          seo_keywords = ?,
+          min_add_funds = ?,
+          max_add_funds = ?,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE id = 1
       `,
-      args
+      args: [
+        panelName,
+        upiId,
+        whatsapp,
+        notice,
+        logo,
+        favicon,
+        browserTitle,
+        metaDescription,
+        seoKeywords,
+        minAddFunds,
+        maxAddFunds
+      ]
     });
 
-    return res.json({
+    res.json({
       success: true,
-      message: "Website settings updated successfully"
+      message: "Website Settings সফলভাবে সংরক্ষণ হয়েছে।"
     });
-
   } catch (error) {
-    console.error("Update Settings Error:", error.message);
-
-    return res.status(500).json({
-      success: false,
-      message: "Settings update failed"
-    });
+    return sendError(res, error, "Website Settings সংরক্ষণ করা যায়নি।");
   }
 });
+
+/* =========================================
+   EXPORT ROUTER
+========================================= */
 
 export default router;
