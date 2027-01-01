@@ -200,6 +200,288 @@ function adminLogout() {
   adminMessage("আপনি লগআউট করেছেন");
 }
 
+
+/* =====================================
+   ADMIN PASSWORD RECOVERY / SECURITY
+===================================== */
+
+function setPasswordFormMessage(selector, message, type = "success") {
+  const box = document.querySelector(selector);
+  if (!box) {
+    adminMessage(message, type);
+    return;
+  }
+
+  box.textContent = message;
+  box.dataset.type = type;
+  box.style.display = "block";
+}
+
+function clearAdminSession(message) {
+  adminState.token = "";
+  adminState.admin = null;
+
+  localStorage.removeItem("seravyn_admin_token");
+  localStorage.removeItem("seravyn_admin");
+
+  const loginForm = document.querySelector("#admin-login-form");
+  const forgotForm = document.querySelector("#admin-forgot-password-form");
+  const forgotToggle = document.querySelector("#admin-forgot-password-open");
+
+  if (loginForm) loginForm.reset();
+  if (forgotForm) {
+    forgotForm.reset();
+    forgotForm.classList.add("admin-hidden");
+  }
+  if (forgotToggle) {
+    const wrapper = forgotToggle.closest("p");
+    if (wrapper) wrapper.hidden = false;
+  }
+
+  showAdminPage("login");
+  adminMessage(message);
+}
+
+function ensureForgotEmailField() {
+  const form = document.querySelector("#admin-forgot-password-form");
+  if (!form) return null;
+
+  let emailInput = form.querySelector("#admin-forgot-email");
+  if (emailInput) return emailInput;
+
+  const messageBox = form.querySelector("#admin-forgot-password-message");
+  const label = document.createElement("label");
+  label.htmlFor = "admin-forgot-email";
+  label.textContent = "Registered Email";
+
+  emailInput = document.createElement("input");
+  emailInput.type = "email";
+  emailInput.id = "admin-forgot-email";
+  emailInput.name = "email";
+  emailInput.placeholder = "Enter your registered email";
+  emailInput.autocomplete = "email";
+  emailInput.required = true;
+
+  if (messageBox) {
+    messageBox.insertAdjacentElement("afterend", label);
+    label.insertAdjacentElement("afterend", emailInput);
+  } else {
+    form.insertBefore(emailInput, form.firstChild);
+    form.insertBefore(label, emailInput);
+  }
+
+  return emailInput;
+}
+
+function showForgotPasswordForm(show) {
+  const loginForm = document.querySelector("#admin-login-form");
+  const forgotForm = document.querySelector("#admin-forgot-password-form");
+  const forgotToggle = document.querySelector("#admin-forgot-password-open");
+
+  if (!loginForm || !forgotForm) return;
+
+  loginForm.classList.toggle("admin-hidden", show);
+  forgotForm.classList.toggle("admin-hidden", !show);
+
+  if (forgotToggle) {
+    const wrapper = forgotToggle.closest("p");
+    if (wrapper) wrapper.hidden = show;
+  }
+
+  if (show) {
+    const emailInput = ensureForgotEmailField();
+    const loginIdentity = document.querySelector(
+      '#admin-login-form [name="identity"]'
+    );
+
+    if (emailInput && loginIdentity &&
+        loginIdentity.value.includes("@") &&
+        !emailInput.value) {
+      emailInput.value = loginIdentity.value.trim();
+    }
+
+    setPasswordFormMessage(
+      "#admin-forgot-password-message",
+      "",
+      "success"
+    );
+  }
+}
+
+async function requestAdminForgotPasswordOtp() {
+  const emailInput = ensureForgotEmailField();
+  const button = document.querySelector("#admin-forgot-request-otp");
+  const email = emailInput?.value.trim() || "";
+
+  if (!emailInput || !email || !emailInput.checkValidity()) {
+    setPasswordFormMessage(
+      "#admin-forgot-password-message",
+      "সঠিক Registered Email লিখুন",
+      "error"
+    );
+    emailInput?.focus();
+    return;
+  }
+
+  if (button) button.disabled = true;
+
+  try {
+    const data = await adminRequest(
+      "/auth/admin/forgot-password/request-otp",
+      {
+        method: "POST",
+        body: JSON.stringify({ email })
+      }
+    );
+
+    setPasswordFormMessage(
+      "#admin-forgot-password-message",
+      data.message || "আপনার ইমেইলে OTP পাঠানো হয়েছে"
+    );
+  } catch (error) {
+    setPasswordFormMessage(
+      "#admin-forgot-password-message",
+      error.message,
+      "error"
+    );
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+async function resetAdminPassword(form) {
+  const formData = new FormData(form);
+  const email = form.querySelector("#admin-forgot-email")?.value.trim() || "";
+  const otp = String(formData.get("otp") || "").trim();
+  const newPassword = String(formData.get("newPassword") || "");
+
+  if (!email || !/^\S+@\S+\.\S+$/.test(email)) {
+    setPasswordFormMessage(
+      "#admin-forgot-password-message",
+      "সঠিক Registered Email লিখুন",
+      "error"
+    );
+    return;
+  }
+
+  if (!/^\d{6}$/.test(otp)) {
+    setPasswordFormMessage(
+      "#admin-forgot-password-message",
+      "৬ সংখ্যার OTP লিখুন",
+      "error"
+    );
+    return;
+  }
+
+  if (newPassword.length < 8 || newPassword.length > 128) {
+    setPasswordFormMessage(
+      "#admin-forgot-password-message",
+      "নতুন পাসওয়ার্ড ৮ থেকে ১২৮ অক্ষরের মধ্যে হতে হবে",
+      "error"
+    );
+    return;
+  }
+
+  try {
+    const data = await adminRequest(
+      "/auth/admin/forgot-password/verify-otp",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          email,
+          otp,
+          new_password: newPassword
+        })
+      }
+    );
+
+    clearAdminSession(
+      data.message || "পাসওয়ার্ড পরিবর্তন হয়েছে। নতুন পাসওয়ার্ড দিয়ে Login করুন।"
+    );
+  } catch (error) {
+    setPasswordFormMessage(
+      "#admin-forgot-password-message",
+      error.message,
+      "error"
+    );
+  }
+}
+
+async function requestAdminChangePasswordOtp() {
+  const button = document.querySelector("#admin-change-request-otp");
+  if (button) button.disabled = true;
+
+  try {
+    const data = await adminRequest(
+      "/admin-profile/change-password/request-otp",
+      {
+        method: "POST",
+        body: JSON.stringify({})
+      }
+    );
+
+    setPasswordFormMessage(
+      "#admin-change-password-message",
+      data.message || "আপনার Registered Email-এ OTP পাঠানো হয়েছে"
+    );
+  } catch (error) {
+    setPasswordFormMessage(
+      "#admin-change-password-message",
+      error.message,
+      "error"
+    );
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+async function changeAdminPassword(form) {
+  const formData = new FormData(form);
+  const otp = String(formData.get("otp") || "").trim();
+  const newPassword = String(formData.get("newPassword") || "");
+
+  if (!/^\d{6}$/.test(otp)) {
+    setPasswordFormMessage(
+      "#admin-change-password-message",
+      "৬ সংখ্যার OTP লিখুন",
+      "error"
+    );
+    return;
+  }
+
+  if (newPassword.length < 8 || newPassword.length > 128) {
+    setPasswordFormMessage(
+      "#admin-change-password-message",
+      "নতুন পাসওয়ার্ড ৮ থেকে ১২৮ অক্ষরের মধ্যে হতে হবে",
+      "error"
+    );
+    return;
+  }
+
+  try {
+    const data = await adminRequest(
+      "/admin-profile/change-password/verify-otp",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          otp,
+          newPassword
+        })
+      }
+    );
+
+    clearAdminSession(
+      data.message || "পাসওয়ার্ড পরিবর্তন হয়েছে। আবার Login করুন।"
+    );
+  } catch (error) {
+    setPasswordFormMessage(
+      "#admin-change-password-message",
+      error.message,
+      "error"
+    );
+  }
+}
+
 /* =====================================
    PAGE NAVIGATION
 ===================================== */
@@ -851,7 +1133,7 @@ async function saveCustomization(key, value) {
     } catch {
       parsedValue = value;
     }
-  }
+      }
 
   try {
     const data = await adminRequest(
@@ -1123,6 +1405,18 @@ document.addEventListener("submit", event => {
     return;
   }
 
+  if (form.matches("#admin-forgot-password-form")) {
+    event.preventDefault();
+    resetAdminPassword(form);
+    return;
+  }
+
+  if (form.matches("#admin-change-password-form")) {
+    event.preventDefault();
+    changeAdminPassword(form);
+    return;
+  }
+
   if (form.matches("#add-service-form")) {
     event.preventDefault();
     addService(form);
@@ -1171,6 +1465,26 @@ document.addEventListener("submit", event => {
 ===================================== */
 
 document.addEventListener("click", event => {
+  if (event.target.closest("#admin-forgot-password-open")) {
+    showForgotPasswordForm(true);
+    return;
+  }
+
+  if (event.target.closest("#admin-forgot-password-back")) {
+    showForgotPasswordForm(false);
+    return;
+  }
+
+  if (event.target.closest("#admin-forgot-request-otp")) {
+    requestAdminForgotPasswordOtp();
+    return;
+  }
+
+  if (event.target.closest("#admin-change-request-otp")) {
+    requestAdminChangePasswordOtp();
+    return;
+  }
+
   const pageLink = event.target.closest("[data-admin-link]");
 
   if (pageLink) {
