@@ -1,112 +1,895 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SERAVYN - Admin Panel</title>
-<style>
-*{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
-body{background:#0f0a1e;color:#fff;display:flex;min-height:100vh}
-.sidebar{width:240px;background:#1a1033;padding:20px}
-.sidebar h2{color:#a855f7;font-size:24px;margin-bottom:30px}
-.sidebar a{display:block;color:#d8b4fe;text-decoration:none;padding:12px;border-radius:8px;margin-bottom:8px;cursor:pointer}
-.sidebar a:hover,.sidebar a.active{background:#7c3aed;color:#fff}
-.main{flex:1;padding:20px}
-.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin-bottom:20px}
-.card{background:#1e1540;padding:20px;border-radius:12px}
-.card h3{color:#a855f7;font-size:13px}
-.card p{font-size:22px;margin-top:8px}
-.profit{color:#22c55e}
-.box{background:#1e1540;padding:20px;border-radius:12px;margin-bottom:20px}
-.box h3{margin-bottom:15px;color:#c084fc}
-input,select{width:100%;padding:12px;margin-bottom:12px;background:#0f0a1e;border:1px solid #7c3aed;color:#fff;border-radius:8px}
-button{background:#7c3aed;color:#fff;border:none;padding:10px 16px;border-radius:8px;cursor:pointer;font-weight:bold}
-.approve{background:#22c55e}.reject{background:#ef4444}.block{background:#f59e0b}
-table{width:100%;border-collapse:collapse}
-th,td{padding:12px;text-align:left;border-bottom:1px solid #333}
-th{color:#a855f7}
-@media(max-width:700px){body{flex-direction:column}.sidebar{width:100%}.cards{grid-template-columns:1fr 1fr}}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SERAVYN - Admin Panel</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="/css/admin.css">
+
+  <style>
+    [data-admin-page] { display: none; }
+    [data-admin-page="login"] { display: block; }
+
+    .admin-login-wrapper {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .admin-login-card {
+      width: 100%;
+      max-width: 420px;
+    }
+
+    .admin-login-card .admin-logo {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    .admin-top-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .admin-section { margin-bottom: 25px; }
+    .admin-section-title { margin: 0 0 16px; }
+
+    .admin-form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .admin-form-grid .full-width { grid-column: 1 / -1; }
+
+    .admin-form textarea {
+      min-height: 90px;
+      resize: vertical;
+    }
+
+    .admin-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 15px;
+    }
+
+    .admin-toolbar input,
+    .admin-toolbar select { max-width: 250px; }
+
+    .admin-table-wrapper {
+      width: 100%;
+      overflow-x: auto;
+      margin-bottom: 20px;
+    }
+
+    .admin-message { margin: 12px 0; }
+
+    .admin-note {
+      padding: 12px;
+      margin-bottom: 15px;
+      border-radius: 8px;
+      background: #f1f2f8;
+      color: #555b70;
+    }
+
+    .admin-sidebar-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--admin-muted);
+      padding: 15px 12px 6px;
+      text-transform: uppercase;
+    }
+
+    .admin-sidebar button { font-size: 14px; }
+    .admin-hidden { display: none !important; }
+
+    @media (max-width: 700px) {
+      .admin-form-grid { grid-template-columns: 1fr; }
+      .admin-top-actions { flex-wrap: wrap; }
+    }
+  </style>
 </head>
+
 <body>
-<div class="sidebar">
-<h2>SERAVYN ADMIN</h2>
-<a class="active" onclick="show('dash',this)">Dashboard</a>
-<a onclick="show('users',this)">Users</a>
-<a onclick="show('orders',this)">Orders</a>
-<a onclick="show('payments',this)">Payments</a>
-<a onclick="show('services',this)">Services</a>
-<a onclick="show('settings',this)">Settings</a>
-</div>
-<div class="main">
-<h1 style="margin-bottom:20px">Admin Dashboard</h1>
 
-<div id="dash">
-<div class="cards">
-<div class="card"><h3>Total Users</h3><p>0</p></div>
-<div class="card"><h3>Total Orders</h3><p>0</p></div>
-<div class="card"><h3>Total Revenue</h3><p>₹ 0</p></div>
-<div class="card"><h3>Total Profit</h3><p class="profit">₹ 0</p></div>
-</div>
-<div class="box"><h3>Pending Orders</h3><p>No pending orders</p></div>
-<div class="box"><h3>Pending Payments</h3><p>No pending payments</p></div>
-</div>
+  <!-- ADMIN LOGIN -->
 
-<div id="users" style="display:none">
-<div class="box"><h3>Users Management</h3><input placeholder="Search by Username / Email / Mobile / Order ID">
-<table><tr><th>Username</th><th>Email</th><th>Mobile</th><th>Balance</th><th>Action</th></tr>
-<tr><td>testuser</td><td>test@gmail.com <button onclick="copyText('test@gmail.com')">Copy</button></td><td>9876543210 <button onclick="copyText('9876543210')">Copy</button></td><td>₹ 0</td><td><button>Add +</button> <button class="block">Block</button></td></tr>
-</table></div>
-</div>
+  <section data-admin-page="login">
+    <div class="admin-login-wrapper">
+      <div class="admin-card admin-login-card">
 
-<div id="orders" style="display:none">
-<div class="box"><h3>Orders Management</h3>
-<table><tr><th>Order ID</th><th>Service</th><th>Charge</th><th>Profit</th><th>Action</th></tr>
-<tr><td>12345 <button onclick="copyText('12345')">Copy</button></td><td>Instagram Followers</td><td>₹ 80</td><td class="profit">₹ 30</td><td><button class="approve">Approve</button> <button class="reject">Reject</button></td></tr>
-</table></div>
-</div>
+        <div class="admin-logo">SERAVYN</div>
 
-<div id="payments" style="display:none">
-<div class="box"><h3>Payments Management</h3>
-<table><tr><th>Receipt</th><th>Amount</th><th>UTR</th><th>Action</th></tr>
-<tr><td>RC1001</td><td>₹ 500</td><td>123456 <button onclick="copyText('123456')">Copy</button></td><td><button class="approve">Approve</button> <button class="reject">Reject</button></td></tr>
-</table></div>
-</div>
+        <h2 style="text-align:center;">Admin Login</h2>
 
-<div id="services" style="display:none">
-<div class="box"><h3>Add / Edit Service</h3>
-<input placeholder="Service Name - Example: Instagram Followers">
-<input placeholder="Provider Price - Example: 50">
-<input placeholder="Selling Price - Example: 80">
-<input placeholder="Profit % - Example: 60">
-<input placeholder="Min Quantity - Example: 100">
-<input placeholder="Max Quantity - Example: 10000">
-<button>Add Service</button>
-</div>
-<div class="box"><h3>Services List</h3><table><tr><th>ID</th><th>Service</th><th>Provider Price</th><th>Selling Price</th><th>Profit</th></tr><tr><td>101</td><td>Instagram Followers</td><td>₹ 50</td><td>₹ 80</td><td class="profit">₹ 30</td></tr></table></div>
-</div>
+        <p style="text-align:center;color:#777d91;">
+          Sign in to manage your website
+        </p>
 
-<div id="settings" style="display:none">
-<div class="box"><h3>Settings - Manual Control - No Coding Needed</h3>
-<input placeholder="Panel Name - SERAVYN">
-<input placeholder="UPI ID">
-<input placeholder="QR Code Link">
-<input placeholder="WhatsApp Number">
-<input placeholder="Notice">
-<button>Save Settings</button><br><br>
-<button>Backup Download</button> <button>Maintenance Mode ON / OFF</button>
-</div>
-</div>
+        <div id="admin-login-message" class="admin-message"></div>
 
-</div>
-<script>
-function show(id,el){
-['dash','users','orders','payments','services','settings'].forEach(i=>document.getElementById(i).style.display='none');
-document.getElementById(id).style.display='block';
-document.querySelectorAll('.sidebar a').forEach(a=>a.classList.remove('active'));
-el.classList.add('active');
-}
-function copyText(t){navigator.clipboard.writeText(t);alert('Copied: '+t);}
-</script>
+        <form id="admin-login-form" class="admin-form">
+
+          <label for="admin-username">Username or Email</label>
+          <input
+            type="text"
+            id="admin-username"
+            name="identity"
+            placeholder="Enter username or email"
+            autocomplete="username"
+            required
+          >
+
+          <label for="admin-password">Password</label>
+          <input
+            type="password"
+            id="admin-password"
+            name="password"
+            placeholder="Enter password"
+            autocomplete="current-password"
+            required
+          >
+
+          <button type="submit" class="admin-btn" style="width:100%;">
+            Login
+          </button>
+
+        </form>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ADMIN APPLICATION -->
+
+  <div id="admin-application">
+
+    <header class="admin-header">
+      <div class="admin-logo">SERAVYN</div>
+
+      <div class="admin-top-actions">
+        <span>Admin Panel</span>
+
+        <button
+          type="button"
+          class="admin-btn admin-btn-danger"
+          data-admin-action="logout"
+        >
+          Logout
+        </button>
+      </div>
+    </header>
+
+
+    <div class="admin-layout">
+
+      <!-- SIDEBAR -->
+
+      <aside class="admin-sidebar">
+
+        <div class="admin-sidebar-title">Main Menu</div>
+
+        <button type="button" data-admin-link="dashboard">Dashboard</button>
+        <button type="button" data-admin-link="customers">Customers</button>
+        <button type="button" data-admin-link="orders">Orders</button>
+        <button type="button" data-admin-link="payments">Payments</button>
+        <button type="button" data-admin-link="services">Services</button>
+
+        <div class="admin-sidebar-title">Website Management</div>
+
+        <button type="button" data-admin-link="settings">Website Settings</button>
+        <button type="button" data-admin-link="customizations">Design Customization</button>
+        <button type="button" data-admin-link="pages">Page Customization</button>
+        <button type="button" data-admin-link="languages">Language Management</button>
+
+      </aside>
+
+
+      <!-- MAIN CONTENT -->
+
+      <main class="admin-main">
+        <div class="admin-content">
+
+
+          <!-- DASHBOARD -->
+
+          <section data-admin-page="dashboard">
+
+            <div class="admin-section">
+              <h2 class="admin-section-title">Dashboard</h2>
+              <p>Welcome to SERAVYN management panel.</p>
+            </div>
+
+            <div class="admin-stats-grid">
+
+              <div class="admin-stat-card">
+                <div>Total Customers</div>
+                <strong class="admin-stat-value" data-stat-users>0</strong>
+              </div>
+
+              <div class="admin-stat-card">
+                <div>Total Orders</div>
+                <strong class="admin-stat-value" data-stat-orders>0</strong>
+              </div>
+
+              <div class="admin-stat-card">
+                <div>Approved Payments</div>
+                <strong class="admin-stat-value" data-stat-revenue>₹0</strong>
+              </div>
+
+              <div class="admin-stat-card">
+                <div>Total Profit</div>
+                <strong class="admin-stat-value" data-stat-profit>₹0</strong>
+              </div>
+
+            </div>
+
+            <div class="admin-card">
+              <h3>Management Overview</h3>
+              <p>
+                Manage customers, services, orders, payments and
+                website settings from this panel.
+              </p>
+            </div>
+
+          </section>
+
+
+          <!-- CUSTOMERS -->
+
+          <section data-admin-page="customers">
+
+            <div class="admin-card">
+
+              <h2>Customer Management</h2>
+              <p>View and manage registered customer accounts.</p>
+
+              <div class="admin-toolbar">
+
+                <button
+                  type="button"
+                  class="admin-btn"
+                  data-admin-action="export-csv"
+                >
+                  Export CSV
+                </button>
+
+                <button
+                  type="button"
+                  class="admin-btn admin-btn-secondary"
+                  data-admin-action="export-excel"
+                >
+                  Export Excel
+                </button>
+
+              </div>
+
+              <div class="admin-table-wrapper">
+                <table class="admin-table" id="customers-table">
+
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Name</th>
+                      <th>Username</th>
+                      <th>Email</th>
+                      <th>Mobile</th>
+                      <th>Wallet Balance</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    <tr>
+                      <td colspan="6">Loading customers...</td>
+                    </tr>
+                  </tbody>
+
+                </table>
+              </div>
+
+            </div>
+
+
+            <div class="admin-card">
+
+              <h3>Edit Customer Details</h3>
+
+              <div class="admin-note">
+                Select a customer from the customer list.
+                Customer editing controls will be connected
+                to the selected customer in the integration step.
+              </div>
+
+              <form class="admin-form" data-edit-customer-form>
+
+                <label>Customer ID</label>
+                <input
+                  type="number"
+                  name="user_id"
+                  data-user-id
+                  placeholder="Customer ID"
+                  required
+                >
+
+                <label>Full Name</label>
+                <input type="text" name="name" placeholder="Customer name">
+
+                <label>Username</label>
+                <input type="text" name="username" placeholder="Username">
+
+                <label>Email</label>
+                <input type="email" name="email" placeholder="Email address">
+
+                <label>Mobile Number</label>
+                <input type="text" name="mobile" placeholder="Mobile number">
+
+                <button type="submit" class="admin-btn">
+                  Update Customer
+                </button>
+
+              </form>
+            </div>
+
+          </section>
+
+
+          <!-- ORDERS -->
+
+          <section data-admin-page="orders">
+
+            <div class="admin-card">
+
+              <h2>Order Management</h2>
+              <p>View customer orders and update their status.</p>
+
+              <div class="admin-table-wrapper">
+                <table class="admin-table" id="admin-orders-table">
+
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Order ID</th>
+                      <th>Customer</th>
+                      <th>Service</th>
+                      <th>Link</th>
+                      <th>Quantity</th>
+                      <th>Charge</th>
+                      <th>Status</th>
+                      <th>Order Reference</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    <tr>
+                      <td colspan="9">Loading orders...</td>
+                    </tr>
+                  </tbody>
+
+                </table>
+              </div>
+
+            </div>
+
+
+            <div class="admin-card">
+
+              <h3>Update Order Status</h3>
+
+              <div class="admin-note">
+                Order status and the customer's displayed Order ID
+                must remain consistent with the saved order record.
+              </div>
+
+              <form id="admin-order-update-form" class="admin-form">
+
+                <label>Order Database ID</label>
+                <input
+                  type="number"
+                  name="order_id"
+                  placeholder="Enter order database ID"
+                  required
+                >
+
+                <label>Order Status</label>
+                <select name="status" required>
+                  <option value="Pending">Pending</option>
+                  <option value="Processing">Processing</option>
+                  <option value="In Progress">In Progress</option>
+                  <option value="Completed">Completed</option>
+                  <option value="Partial">Partial</option>
+                  <option value="Cancelled">Cancelled</option>
+                </select>
+
+                <label>Main Provider Order ID</label>
+                <input
+                  type="text"
+                  name="main_provider_order_id"
+                  placeholder="Enter order reference if applicable"
+                >
+
+                <button type="submit" class="admin-btn">
+                  Update Order
+                </button>
+
+              </form>
+            </div>
+
+          </section>
+
+
+          <!-- PAYMENTS -->
+
+          <section data-admin-page="payments">
+
+            <div class="admin-card">
+
+              <h2>Payment Management</h2>
+              <p>Review customer wallet funding requests.</p>
+
+              <div class="admin-table-wrapper">
+                <table class="admin-table" id="payments-table">
+
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Customer</th>
+                      <th>Amount</th>
+                      <th>UTR / Transaction ID</th>
+                      <th>Method</th>
+                      <th>Status</th>
+                      <th>Date</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    <tr>
+                      <td colspan="7">Loading payments...</td>
+                    </tr>
+                  </tbody>
+
+                </table>
+              </div>
+
+              <div class="admin-note">
+                Payment approval must credit a customer's wallet
+                only once. Duplicate UTR records must be rejected.
+              </div>
+
+            </div>
+
+          </section>
+                    <!-- SERVICES -->
+
+          <section data-admin-page="services">
+
+            <div class="admin-card">
+
+              <h2>Service Management</h2>
+              <p>Manage services available to customers.</p>
+
+              <div class="admin-table-wrapper">
+                <table class="admin-table" id="admin-services-table">
+
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Service Name</th>
+                      <th>Category</th>
+                      <th>Provider Price</th>
+                      <th>Selling Price</th>
+                      <th>Profit</th>
+                      <th>Minimum</th>
+                      <th>Maximum</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    <tr>
+                      <td colspan="9">Loading services...</td>
+                    </tr>
+                  </tbody>
+
+                </table>
+              </div>
+
+            </div>
+
+
+            <div class="admin-card">
+
+              <h3>Add New Service</h3>
+
+              <form id="add-service-form" class="admin-form">
+
+                <div class="admin-form-grid">
+
+                  <div>
+                    <label>Service Name</label>
+                    <input type="text" name="name" required>
+                  </div>
+
+                  <div>
+                    <label>Category</label>
+                    <input type="text" name="category" required>
+                  </div>
+
+                  <div>
+                    <label>Provider Price (₹)</label>
+                    <input
+                      type="number"
+                      name="provider_price"
+                      min="0"
+                      step="0.01"
+                      required
+                    >
+                  </div>
+
+                  <div>
+                    <label>Selling Price (₹)</label>
+                    <input
+                      type="number"
+                      name="selling_price"
+                      min="0"
+                      step="0.01"
+                      required
+                    >
+                  </div>
+
+                  <div>
+                    <label>Minimum Quantity</label>
+                    <input type="number" name="min_qty" min="1" required>
+                  </div>
+
+                  <div>
+                    <label>Maximum Quantity</label>
+                    <input type="number" name="max_qty" min="1" required>
+                  </div>
+
+                  <div class="full-width">
+                    <label>Description</label>
+                    <textarea name="description"></textarea>
+                  </div>
+
+                </div>
+
+                <button type="submit" class="admin-btn">
+                  Add Service
+                </button>
+
+              </form>
+            </div>
+
+
+            <div class="admin-card">
+
+              <h3>Edit Service</h3>
+
+              <form class="admin-form" data-edit-service-form>
+
+                <label>Service ID</label>
+                <input type="number" name="id" required>
+
+                <label>Service Name</label>
+                <input type="text" name="name">
+
+                <label>Category</label>
+                <input type="text" name="category">
+
+                <label>Provider Price (₹)</label>
+                <input type="number" name="provider_price" min="0" step="0.01">
+
+                <label>Selling Price (₹)</label>
+                <input type="number" name="selling_price" min="0" step="0.01">
+
+                <label>Minimum Quantity</label>
+                <input type="number" name="min_qty" min="1">
+
+                <label>Maximum Quantity</label>
+                <input type="number" name="max_qty" min="1">
+
+                <label>Description</label>
+                <textarea name="description"></textarea>
+
+                <button type="submit" class="admin-btn">
+                  Update Service
+                </button>
+
+              </form>
+            </div>
+
+          </section>
+
+
+          <!-- WEBSITE SETTINGS -->
+
+          <section data-admin-page="settings">
+
+            <div class="admin-card">
+
+              <h2>Website Settings</h2>
+              <p>Manage your website's basic information and settings.</p>
+
+              <form id="website-settings-form" class="admin-form">
+
+                <label>Website Name</label>
+                <input type="text" name="panel_name">
+
+                <label>Website Logo URL</label>
+                <input type="text" name="logo">
+
+                <label>Favicon URL</label>
+                <input type="text" name="favicon">
+
+                <label>Browser Title</label>
+                <input type="text" name="browser_title">
+
+                <label>Meta Description</label>
+                <textarea name="meta_description"></textarea>
+
+                <label>SEO Keywords</label>
+                <textarea name="seo_keywords"></textarea>
+
+                <label>UPI ID</label>
+                <input type="text" name="upi_id">
+
+                <label>WhatsApp Support Number</label>
+                <input type="text" name="whatsapp_number">
+
+                <label>Global Announcement</label>
+                <textarea name="notice"></textarea>
+
+                <label>Minimum Add Funds Amount (₹)</label>
+                <input type="number" name="min_add_funds" min="0" step="0.01">
+
+                <label>Maximum Add Funds Amount (₹)</label>
+                <input type="number" name="max_add_funds" min="0" step="0.01">
+
+                <button type="submit" class="admin-btn">
+                  Save Website Settings
+                </button>
+
+              </form>
+            </div>
+
+
+            <!-- MAINTENANCE MODE -->
+
+            <div class="admin-card">
+
+              <h3>Maintenance Mode</h3>
+
+              <div class="admin-note">
+                When enabled, customers will see the maintenance screen.
+                Admin access must remain available.
+              </div>
+
+              <label>
+                <input
+                  type="checkbox"
+                  id="maintenance-mode"
+                  name="maintenance_mode"
+                >
+                Enable Maintenance Mode
+              </label>
+
+              <label for="maintenance-message">
+                Maintenance Message
+              </label>
+
+              <textarea
+                id="maintenance-message"
+                class="admin-input"
+                placeholder="Website is temporarily under maintenance."
+              ></textarea>
+
+              <button
+                type="button"
+                class="admin-btn"
+                id="save-maintenance-settings"
+              >
+                Save Maintenance Settings
+              </button>
+
+            </div>
+
+          </section>
+
+
+          <!-- DESIGN CUSTOMIZATION -->
+
+          <section data-admin-page="customizations">
+
+            <div class="admin-card">
+
+              <h2>Website Design Customization</h2>
+
+              <p>
+                Customize the appearance of different website sections.
+              </p>
+
+              <div class="settings-section">
+                <h3>Header Customization</h3>
+                <textarea
+                  class="admin-input"
+                  data-customization-key="header"
+                  placeholder="Header customization settings"
+                ></textarea>
+              </div>
+
+              <div class="settings-section">
+                <h3>Footer Customization</h3>
+                <textarea
+                  class="admin-input"
+                  data-customization-key="footer"
+                  placeholder="Footer text, logo, color and social links"
+                ></textarea>
+              </div>
+
+              <div class="settings-section">
+                <h3>Homepage Customization</h3>
+                <textarea
+                  class="admin-input"
+                  data-customization-key="homepage"
+                  placeholder="Homepage banners, headings, images and sections"
+                ></textarea>
+              </div>
+
+              <div class="settings-section">
+                <h3>Login & Registration Design</h3>
+                <textarea
+                  class="admin-input"
+                  data-customization-key="login"
+                  placeholder="Login and registration design settings"
+                ></textarea>
+              </div>
+
+              <div class="settings-section">
+                <h3>Typography</h3>
+                <textarea
+                  class="admin-input"
+                  data-customization-key="typography"
+                  placeholder="Website fonts and text sizes"
+                ></textarea>
+              </div>
+
+              <div class="settings-section">
+                <h3>Light Theme Colors</h3>
+                <textarea
+                  class="admin-input"
+                  data-customization-key="theme_light"
+                  placeholder="Light theme color settings"
+                ></textarea>
+              </div>
+
+              <div class="settings-section">
+                <h3>Dark Theme Colors</h3>
+                <textarea
+                  class="admin-input"
+                  data-customization-key="theme_dark"
+                  placeholder="Dark theme color settings"
+                ></textarea>
+              </div>
+
+              <div class="settings-section">
+                <h3>WhatsApp Button</h3>
+                <textarea
+                  class="admin-input"
+                  data-customization-key="whatsapp_button"
+                  placeholder="Button text, icon, color, position and visibility"
+                ></textarea>
+              </div>
+
+            </div>
+
+          </section>
+
+
+          <!-- PAGE CUSTOMIZATION -->
+
+          <section data-admin-page="pages">
+
+            <div class="admin-card">
+
+              <h2>Customer Panel Page Customization</h2>
+
+              <p>
+                Manage the content and design of individual customer pages.
+              </p>
+
+              <div class="admin-note">
+                Page URLs and slugs remain fixed.
+                Each page can have its own customization.
+              </div>
+
+              <div class="admin-table-wrapper">
+
+                <table
+                  class="admin-table"
+                  id="page-customizations-table"
+                >
+
+                  <thead>
+                    <tr>
+                      <th>Page</th>
+                      <th>Slug</th>
+                      <th>Customization</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    <tr>
+                      <td colspan="3">Loading page settings...</td>
+                    </tr>
+                  </tbody>
+
+                </table>
+
+              </div>
+
+            </div>
+
+          </section>
+
+
+          <!-- LANGUAGE MANAGEMENT -->
+
+          <section data-admin-page="languages">
+
+            <div class="admin-card">
+
+              <h2>Language Management</h2>
+
+              <p>Manage customer-facing translations.</p>
+
+              <div class="admin-note">
+                Supported languages: Bengali, English and Hindi.
+              </div>
+
+              <div class="admin-table-wrapper">
+
+                <table class="admin-table" id="translations-table">
+
+                  <thead>
+                    <tr>
+                      <th>Language</th>
+                      <th>Translation Key</th>
+                      <th>Displayed Text</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    <tr>
+                      <td colspan="3">Loading translations...</td>
+                    </tr>
+                  </tbody>
+
+                </table>
+
+              </div>
+
+            </div>
+
+          </section>
+
+
+        </div>
+      </main>
+
+    </div>
+
+  </div>
+
+
+  <!-- ADMIN JAVASCRIPT -->
+
+  <script src="/js/admin.js"></script>
+
 </body>
-  </html>
+</html>
