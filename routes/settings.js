@@ -1,4 +1,3 @@
-
 import express from "express";
 import { db } from "../config/database.js";
 import { requireAdmin } from "../middleware/auth.js";
@@ -16,6 +15,11 @@ const ALLOWED_SETTING_KEYS = [
   "theme_dark",
   "whatsapp_button"
 ];
+
+const DEFAULT_MAINTENANCE_MESSAGE =
+  "We are currently performing maintenance. Please check back soon.";
+
+const MAX_CUSTOMIZATION_SIZE = 100000;
 
 // Validate page slug
 function isValidSlug(slug) {
@@ -45,6 +49,14 @@ async function ensureSettingsRow() {
   `);
 }
 
+// Validate customization content
+function isValidObject(content) {
+  return (
+    content !== null &&
+    typeof content === "object" &&
+    !Array.isArray(content)
+  );
+}
 
 // PUBLIC WEBSITE SETTINGS
 // Customer Panel can access this endpoint
@@ -64,7 +76,9 @@ router.get("/public", async (req, res) => {
         meta_description,
         seo_keywords,
         min_add_funds,
-        max_add_funds
+        max_add_funds,
+        maintenance_mode,
+        maintenance_message
       FROM settings
       WHERE id = 1
     `);
@@ -92,9 +106,23 @@ router.get("/public", async (req, res) => {
       );
     }
 
+    const settings = settingsResult.rows[0] || {};
+
     return res.json({
       success: true,
-      settings: settingsResult.rows[0] || {},
+      settings: {
+        ...settings,
+        maintenance_mode: Number(settings.maintenance_mode) === 1,
+        maintenance_message:
+          settings.maintenance_message ||
+          DEFAULT_MAINTENANCE_MESSAGE
+      },
+      maintenance: {
+        enabled: Number(settings.maintenance_mode) === 1,
+        message:
+          settings.maintenance_message ||
+          DEFAULT_MAINTENANCE_MESSAGE
+      },
       customizations
     });
 
@@ -107,7 +135,6 @@ router.get("/public", async (req, res) => {
     });
   }
 });
-
 
 // GET INDIVIDUAL PUBLIC PAGE CUSTOMIZATION
 router.get("/pages/:slug", async (req, res) => {
@@ -154,10 +181,8 @@ router.get("/pages/:slug", async (req, res) => {
   }
 });
 
-
 // ADMIN ONLY ROUTES
 router.use("/admin", requireAdmin);
-
 
 // GET ALL WEBSITE SETTINGS
 router.get("/admin", async (req, res) => {
@@ -181,9 +206,17 @@ router.get("/admin", async (req, res) => {
       );
     }
 
+    const settings = settingsResult.rows[0] || {};
+
     return res.json({
       success: true,
-      settings: settingsResult.rows[0] || {},
+      settings: {
+        ...settings,
+        maintenance_mode: Number(settings.maintenance_mode) === 1,
+        maintenance_message:
+          settings.maintenance_message ||
+          DEFAULT_MAINTENANCE_MESSAGE
+      },
       customizations
     });
 
@@ -197,7 +230,72 @@ router.get("/admin", async (req, res) => {
   }
 });
 
+// ENABLE OR DISABLE MAINTENANCE MODE
+router.put("/admin/maintenance", async (req, res) => {
+  try {
+    const { enabled, message } = req.body;
 
+    if (typeof enabled !== "boolean") {
+      return res.status(400).json({
+        success: false,
+        message: "Maintenance status must be true or false"
+      });
+    }
+
+    if (
+      message !== undefined &&
+      (
+        typeof message !== "string" ||
+        message.trim().length === 0 ||
+        message.trim().length > 1000
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Maintenance message must contain 1 to 1000 characters"
+      });
+    }
+
+    const maintenanceMessage =
+      message !== undefined
+        ? message.trim()
+        : DEFAULT_MAINTENANCE_MESSAGE;
+
+    await ensureSettingsRow();
+
+    await db.execute({
+      sql: `
+        UPDATE settings
+        SET maintenance_mode = ?,
+            maintenance_message = ?
+        WHERE id = 1
+      `,
+      args: [
+        enabled ? 1 : 0,
+        maintenanceMessage
+      ]
+    });
+
+    return res.json({
+      success: true,
+      message: enabled
+        ? "Maintenance mode enabled successfully"
+        : "Maintenance mode disabled successfully",
+      maintenance: {
+        enabled,
+        message: maintenanceMessage
+      }
+    });
+
+  } catch (error) {
+    console.error("Maintenance Update Error:", error.message);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to update maintenance settings"
+    });
+  }
+});
 // UPDATE WEBSITE CUSTOMIZATION
 router.put("/admin/customization/:key", async (req, res) => {
   try {
@@ -212,11 +310,7 @@ router.put("/admin/customization/:key", async (req, res) => {
 
     const content = req.body.content;
 
-    if (
-      content === null ||
-      typeof content !== "object" ||
-      Array.isArray(content)
-    ) {
+    if (!isValidObject(content)) {
       return res.status(400).json({
         success: false,
         message: "Valid customization content is required"
@@ -225,7 +319,7 @@ router.put("/admin/customization/:key", async (req, res) => {
 
     const value = JSON.stringify(content);
 
-    if (value.length > 100000) {
+    if (value.length > MAX_CUSTOMIZATION_SIZE) {
       return res.status(413).json({
         success: false,
         message: "Customization content is too large"
@@ -240,7 +334,8 @@ router.put("/admin/customization/:key", async (req, res) => {
         )
         VALUES (?, ?)
         ON CONFLICT(setting_key)
-        DO UPDATE SET setting_value = excluded.setting_value
+        DO UPDATE SET
+          setting_value = excluded.setting_value
       `,
       args: [key, value]
     });
@@ -259,7 +354,6 @@ router.put("/admin/customization/:key", async (req, res) => {
     });
   }
 });
-
 
 // GET ALL CUSTOMIZED PAGES
 router.get("/admin/pages", async (req, res) => {
@@ -291,7 +385,6 @@ router.get("/admin/pages", async (req, res) => {
   }
 });
 
-
 // SAVE OR UPDATE INDIVIDUAL PAGE
 router.put("/admin/pages/:slug", async (req, res) => {
   try {
@@ -305,11 +398,7 @@ router.put("/admin/pages/:slug", async (req, res) => {
       });
     }
 
-    if (
-      content === null ||
-      typeof content !== "object" ||
-      Array.isArray(content)
-    ) {
+    if (!isValidObject(content)) {
       return res.status(400).json({
         success: false,
         message: "Valid page content is required"
@@ -318,7 +407,7 @@ router.put("/admin/pages/:slug", async (req, res) => {
 
     const contentJSON = JSON.stringify(content);
 
-    if (contentJSON.length > 100000) {
+    if (contentJSON.length > MAX_CUSTOMIZATION_SIZE) {
       return res.status(413).json({
         success: false,
         message: "Page content is too large"
