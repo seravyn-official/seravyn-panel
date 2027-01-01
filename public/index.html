@@ -1,115 +1,800 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SERAVYN - Professional SMM Panel</title>
-<style>
-*{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
-body{background:#0f0a1e;color:#fff;display:flex;min-height:100vh}
-.sidebar{width:230px;background:#1a1033;padding:20px}
-.sidebar h2{color:#a855f7;font-size:24px;margin-bottom:30px}
-.sidebar a{display:block;color:#d8b4fe;text-decoration:none;padding:12px;border-radius:8px;margin-bottom:8px;cursor:pointer}
-.sidebar a:hover,.sidebar a.active{background:#7c3aed;color:#fff}
-.main{flex:1;padding:20px}
-.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
-.balance{background:#7c3aed;padding:15px 25px;border-radius:12px;font-size:18px;font-weight:bold}
-.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin-bottom:20px}
-.card{background:#1e1540;padding:20px;border-radius:12px}
-.card h3{color:#a855f7;font-size:14px}
-.card p{font-size:24px;margin-top:8px}
-.box{background:#1e1540;padding:20px;border-radius:12px;margin-bottom:20px}
-.box h3{margin-bottom:15px;color:#c084fc}
-input,select{width:100%;padding:12px;margin-bottom:12px;background:#0f0a1e;border:1px solid #7c3aed;color:#fff;border-radius:8px}
-button{background:#7c3aed;color:#fff;border:none;padding:12px 20px;border-radius:8px;cursor:pointer;font-weight:bold;width:100%}
-button:hover{background:#9333ea}
-table{width:100%;border-collapse:collapse}
-th,td{padding:12px;text-align:left;border-bottom:1px solid #333}
-th{color:#a855f7}
-.copy{width:auto;padding:5px 10px;font-size:12px;background:#9333ea}
-.status-completed{color:#22c55e}.status-pending{color:#f59e0b}
-.qr-box{text-align:center;background:#fff;color:#000;padding:20px;border-radius:12px}
-@media(max-width:700px){body{flex-direction:column}.sidebar{width:100%}.cards{grid-template-columns:1fr}}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>SERAVYN</title>
+  <meta name="description" content="SERAVYN - Professional Services Panel">
+  <meta name="keywords" content="SERAVYN, Services Panel">
+
+  <link rel="icon" href="/uploads/favicon.ico">
+  <link rel="stylesheet" href="/css/customer.css">
+
+  <style>
+    [data-page] { display: none; }
+    [data-page].active { display: block; }
+
+    .header-inner {
+      max-width: 1200px;
+      margin: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 15px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .header-actions select {
+      width: auto;
+      margin: 0;
+    }
+
+    .auth-container {
+      max-width: 440px;
+      margin: 45px auto;
+    }
+
+    .page-title {
+      margin-top: 0;
+      margin-bottom: 20px;
+    }
+
+    .form-message {
+      margin-bottom: 12px;
+      color: var(--danger);
+    }
+
+    .maintenance-screen {
+      display: none;
+      min-height: 100vh;
+      align-items: center;
+      justify-content: center;
+      padding: 25px;
+      text-align: center;
+    }
+
+    .maintenance-screen.active {
+      display: flex;
+    }
+
+    .maintenance-box {
+      max-width: 550px;
+      width: 100%;
+    }
+
+    .maintenance-icon {
+      font-size: 55px;
+      margin-bottom: 15px;
+    }
+
+    .empty-message {
+      text-align: center;
+      color: var(--muted);
+      padding: 20px;
+    }
+
+    .profile-info {
+      overflow-wrap: anywhere;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    body.dark-mode {
+      --background: #111827;
+      --surface: #1f2937;
+      --text: #f3f4f6;
+      --muted: #aab2c0;
+      --border: #374151;
+    }
+
+    body.dark-mode th {
+      background: #273449;
+    }
+
+    body.dark-mode .btn-secondary {
+      background: #374151;
+      color: #f3f4f6;
+    }
+
+    @media (max-width: 600px) {
+      .header-inner {
+        align-items: flex-start;
+      }
+
+      .header-actions {
+        width: 100%;
+      }
+
+      .header-actions select {
+        flex: 1;
+      }
+    }
+  </style>
 </head>
+
 <body>
-<div class="sidebar">
-<h2>SERAVYN</h2>
-<a class="active" onclick="show('dashboard',this)">Dashboard</a>
-<a onclick="show('order',this)">New Order</a>
-<a onclick="show('services',this)">Services</a>
-<a onclick="show('orders',this)">My Orders</a>
-<a onclick="show('funds',this)">Add Funds</a>
-<a onclick="show('tickets',this)">Support Ticket</a>
-<a onclick="show('profile',this)">Profile</a>
-</div>
-<div class="main">
-<div class="top"><h1>Welcome to SERAVYN</h1><div class="balance">Balance: ₹ <span id="bal">0.00</span></div></div>
 
-<div id="dashboard">
-<div class="cards">
-<div class="card"><h3>Total Orders</h3><p id="totalOrders">0</p></div>
-<div class="card"><h3>Total Spent</h3><p>₹ <span id="totalSpent">0</span></p></div>
-<div class="card"><h3>Balance</h3><p>₹ <span id="bal2">0</span></p></div>
-</div>
-<div class="box"><h3>Notice</h3><p>Welcome to SERAVYN - Fast & Trusted SMM Panel. Add Funds to start ordering.</p></div>
-<div class="box"><h3>Recent Orders</h3><table><tr><th>Order ID</th><th>Service</th><th>Status</th></tr><tr><td>12345</td><td>Instagram Followers</td><td class="status-completed">Completed</td></tr></table></div>
-</div>
+  <!-- Maintenance Screen -->
+  <section id="maintenance-screen" class="maintenance-screen">
+    <div class="maintenance-box card">
+      <div class="maintenance-icon">🔧</div>
+      <h1 id="maintenance-title">Website Under Maintenance</h1>
+      <p id="maintenance-message">
+        We are currently improving our website. Please visit again later.
+      </p>
+    </div>
+  </section>
 
-<div id="order" style="display:none">
-<div class="box"><h3>New Order</h3>
-<select id="cat"><option>Instagram</option><option>YouTube</option><option>Facebook</option><option>TikTok</option></select>
-<select id="service"><option>Instagram Followers - ₹80 / 1000</option><option>Instagram Likes - ₹40 / 1000</option><option>YouTube Views - ₹60 / 1000</option></select>
-<input placeholder="Enter Link">
-<input placeholder="Quantity - Min 100 Max 10000">
-<p>Charge: ₹ <span id="charge">80</span></p>
-<button>Place Order</button>
-</div>
-</div>
+  <!-- Main Website -->
+  <div id="main-website">
 
-<div id="services" style="display:none">
-<div class="box"><h3>Services List</h3><input placeholder="Search Service...">
-<table><tr><th>ID</th><th>Service</th><th>Price</th><th>Action</th></tr>
-<tr><td>101 <button class="copy" onclick="copyText('101')">Copy</button></td><td>Instagram Followers</td><td>₹80 / 1000</td><td>⭐ 4.8</td></tr>
-<tr><td>102 <button class="copy" onclick="copyText('102')">Copy</button></td><td>Instagram Likes</td><td>₹40 / 1000</td><td>⭐ 4.9</td></tr>
-</table></div>
-</div>
+    <!-- Header -->
+    <header class="top-header">
+      <div class="header-inner">
 
-<div id="orders" style="display:none">
-<div class="box"><h3>My Orders</h3>
-<table><tr><th>Order ID</th><th>Service</th><th>Quantity</th><th>Status</th></tr>
-<tr><td>12345 <button class="copy" onclick="copyText('12345')">Copy</button></td><td>Instagram Followers</td><td>1000</td><td class="status-completed">Completed</td></tr>
-</table></div>
-</div>
+        <a href="#" class="logo" data-page-link="dashboard">
+          <img
+            id="website-logo"
+            src=""
+            alt="SERAVYN"
+            style="max-height:45px;display:none;"
+          >
+          <span id="website-name">SERAVYN</span>
+        </a>
 
-<div id="funds" style="display:none">
-<div class="box"><h3>Add Funds</h3>
-<div class="qr-box"><p>Scan QR Code</p><p>UPI ID: <b>seravyn@upi</b> <button class="copy" onclick="copyText('seravyn@upi')">Copy</button></p><p style="font-size:50px">📷 QR CODE</p></div><br>
-<input placeholder="Amount - Min ₹10 Max ₹2000">
-<input placeholder="Enter UTR Number">
-<select><option>PhonePe</option><option>Google Pay</option><option>Paytm</option></select>
-<button>Submit Payment</button></div>
-<div class="box"><h3>Payment History</h3><table><tr><th>Receipt</th><th>Amount</th><th>UTR</th><th>Status</th></tr><tr><td>RC1001</td><td>₹500</td><td>123456 <button class="copy" onclick="copyText('123456')">Copy</button></td><td class="status-pending">Pending</td></tr></table></div>
-</div>
+        <div class="header-actions">
 
-<div id="tickets" style="display:none">
-<div class="box"><h3>Support Ticket</h3><input placeholder="Subject"><input placeholder="Write your problem..."><input type="file"><button>Submit Ticket</button></div>
-</div>
+          <select data-language aria-label="Select Language">
+            <option value="bn">বাংলা</option>
+            <option value="en" selected>English</option>
+            <option value="hi">हिन्दी</option>
+          </select>
 
-<div id="profile" style="display:none">
-<div class="box"><h3>Profile</h3><input placeholder="Username"><input placeholder="Email"><input placeholder="Mobile"><button>Update Profile</button></div>
-</div>
+          <button type="button" class="btn-secondary" data-theme="dark">
+            🌙
+          </button>
 
-</div>
-<script>
-function show(id,el){
-let ids=['dashboard','order','services','orders','funds','tickets','profile'];
-ids.forEach(i=>document.getElementById(i).style.display='none');
-document.getElementById(id).style.display='block';
-document.querySelectorAll('.sidebar a').forEach(a=>a.classList.remove('active'));
-el.classList.add('active');
-}
-function copyText(t){navigator.clipboard.writeText(t);alert('Copied: '+t);}
-</script>
+          <button type="button" class="btn-secondary" data-theme="light">
+            ☀️
+          </button>
+
+          <button type="button" class="btn-secondary" data-logout>
+            Logout
+          </button>
+
+        </div>
+      </div>
+    </header>
+
+    <!-- Navigation -->
+    <div class="container">
+      <nav id="main-navigation">
+
+        <a href="#" data-page-link="dashboard">Dashboard</a>
+        <a href="#" data-page-link="services">Services</a>
+        <a href="#" data-page-link="orders">Orders</a>
+        <a href="#" data-page-link="wallet">Wallet</a>
+        <a href="#" data-page-link="profile">Profile</a>
+
+      </nav>
+    </div>
+
+    <main class="main-content">
+
+      <!-- Global Notice -->
+      <div id="global-notice" class="notice hidden"></div>
+
+      <!-- Login Page -->
+      <section data-page="login" class="auth-container">
+
+        <div class="card">
+          <h2 class="page-title">Welcome Back</h2>
+          <p>Login to your account.</p>
+
+          <form id="login-form">
+
+            <label for="login-identity">Username or Email</label>
+            <input
+              type="text"
+              id="login-identity"
+              name="identity"
+              placeholder="Enter username or email"
+              required
+            >
+
+            <label for="login-password">Password</label>
+            <input
+              type="password"
+              id="login-password"
+              name="password"
+              placeholder="Enter password"
+              required
+            >
+
+            <button type="submit" class="btn-primary" style="width:100%;">
+              Login
+            </button>
+
+          </form>
+
+          <p style="margin-top:18px;">
+            Don't have an account?
+            <a href="#" data-page-link="register">Create Account</a>
+          </p>
+
+          <p>
+            <a href="#" data-page-link="forgot-password">
+              Forgot Password?
+            </a>
+          </p>
+        </div>
+
+      </section>
+
+      <!-- Registration Page -->
+      <section data-page="register" class="auth-container">
+
+        <div class="card">
+          <h2 class="page-title">Create Account</h2>
+
+          <form id="register-form">
+
+            <label for="register-name">Full Name</label>
+            <input
+              type="text"
+              id="register-name"
+              name="name"
+              placeholder="Enter your name"
+              required
+            >
+
+            <label for="register-username">Username</label>
+            <input
+              type="text"
+              id="register-username"
+              name="username"
+              placeholder="Choose a username"
+              required
+            >
+
+            <label for="register-email">Email Address</label>
+            <input
+              type="email"
+              id="register-email"
+              name="email"
+              placeholder="Enter your email"
+              required
+            >
+
+            <label for="register-mobile">Mobile Number</label>
+            <input
+              type="tel"
+              id="register-mobile"
+              name="mobile"
+              placeholder="Enter mobile number"
+              required
+            >
+
+            <label for="register-password">Password</label>
+            <input
+              type="password"
+              id="register-password"
+              name="password"
+              placeholder="Create password"
+              minlength="8"
+              required
+            >
+
+            <button type="submit" class="btn-primary" style="width:100%;">
+              Create Account
+            </button>
+
+          </form>
+
+          <p style="margin-top:18px;">
+            Already have an account?
+            <a href="#" data-page-link="login">Login</a>
+          </p>
+        </div>
+
+      </section>
+
+      <!-- Forgot Password Page -->
+      <section data-page="forgot-password" class="auth-container">
+
+        <div class="card">
+          <h2 class="page-title">Reset Password</h2>
+
+          <form id="forgot-password-form">
+
+            <label for="forgot-email">Registered Email</label>
+            <input
+              type="email"
+              id="forgot-email"
+              name="email"
+              placeholder="Enter registered email"
+              required
+            >
+
+            <button type="submit" class="btn-primary">
+              Send OTP
+            </button>
+
+          </form>
+
+          <div id="forgot-otp-section" class="hidden">
+            <form id="forgot-verify-form">
+
+              <label for="forgot-otp">Email OTP</label>
+              <input
+                type="text"
+                id="forgot-otp"
+                name="otp"
+                inputmode="numeric"
+                maxlength="6"
+                placeholder="Enter 6 digit OTP"
+                required
+              >
+
+              <label for="forgot-new-password">New Password</label>
+              <input
+                type="password"
+                id="forgot-new-password"
+                name="new_password"
+                minlength="8"
+                placeholder="Enter new password"
+                required
+              >
+
+              <button type="submit" class="btn-primary">
+                Reset Password
+              </button>
+
+            </form>
+          </div>
+
+          <p style="margin-top:18px;">
+            <a href="#" data-page-link="login">Back to Login</a>
+          </p>
+        </div>
+
+      </section>
+
+      <!-- Dashboard Page -->
+      <section data-page="dashboard">
+
+        <h2 class="page-title">
+          Dashboard
+        </h2>
+
+        <div class="dashboard-grid">
+
+          <div class="stat-card">
+            <h3>Available Balance</h3>
+            <div class="balance" data-user-balance>₹0.00</div>
+          </div>
+
+          <div class="stat-card">
+            <h3>Total Orders</h3>
+            <div class="balance" id="dashboard-total-orders">0</div>
+          </div>
+
+          <div class="stat-card">
+            <h3>Welcome</h3>
+            <div class="balance" data-user-name>Customer</div>
+          </div>
+
+        </div>
+
+        <div class="card">
+          <h3>Recent Orders</h3>
+
+          <div class="table-wrapper">
+            <table id="recent-orders">
+              <thead>
+                <tr>
+                  <th>Order ID</th>
+                  <th>Service</th>
+                  <th>Quantity</th>
+                  <th>Charge</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                <tr>
+                  <td colspan="5" class="empty-message">
+                    No recent orders.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+
+      </section>
+
+      <!-- Services Page -->
+      <section data-page="services">
+
+        <h2 class="page-title">Available Services</h2>
+
+        <div id="services-list" class="cards-grid">
+          <div class="card">
+            Loading services...
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Place New Order</h3>
+
+          <form id="order-form">
+
+            <label for="order-service">Select Service</label>
+            <select id="order-service" name="service_id" required>
+              <option value="">Select a service</option>
+            </select>
+
+            <label for="order-link">Link</label>
+            <input
+              type="url"
+              id="order-link"
+              name="link"
+              placeholder="Enter your link"
+              required
+            >
+
+            <label for="order-quantity">Quantity</label>
+            <input
+              type="number"
+              id="order-quantity"
+              name="quantity"
+              min="1"
+              placeholder="Enter quantity"
+              required
+            >
+
+            <div class="card">
+              <p>
+                <strong>Estimated Charge:</strong>
+                <span id="order-charge">₹0.00</span>
+              </p>
+            </div>
+
+            <button type="submit" class="btn-primary">
+              Place Order
+            </button>
+
+          </form>
+        </div>
+
+      </section>
+
+      <!-- Orders Page -->
+      <section data-page="orders">
+
+        <h2 class="page-title">My Orders</h2>
+
+        <div class="card">
+          <div class="table-wrapper">
+
+            <table id="orders-table">
+              <thead>
+                <tr>
+                  <th>Order ID</th>
+                  <th>Service</th>
+                  <th>Link</th>
+                  <th>Quantity</th>
+                  <th>Charge</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                <tr>
+                  <td colspan="6" class="empty-message">
+                    No orders found.
+                  </td>
+                </tr>
+              </tbody>
+
+            </table>
+
+          </div>
+        </div>
+
+      </section>
+
+      <!-- Wallet Page -->
+      <section data-page="wallet">
+
+        <h2 class="page-title">My Wallet</h2>
+
+        <div class="dashboard-grid">
+
+          <div class="stat-card">
+            <h3>Wallet Balance</h3>
+            <div class="balance" data-user-balance>₹0.00</div>
+          </div>
+
+        </div>
+
+        <div class="card">
+          <h3>Add Funds</h3>
+
+          <p>
+            Minimum Amount:
+            <strong id="min-add-funds">₹0</strong>
+          </p>
+
+          <p>
+            Maximum Amount:
+            <strong id="max-add-funds">₹0</strong>
+          </p>
+
+          <p>
+            UPI ID:
+            <strong id="payment-upi-id">Not Available</strong>
+          </p>
+
+          <form id="add-funds-form">
+
+            <label for="fund-amount">Amount (₹)</label>
+            <input
+              type="number"
+              id="fund-amount"
+              name="amount"
+              min="1"
+              step="0.01"
+              placeholder="Enter amount"
+              required
+            >
+
+            <label for="fund-utr">UTR / Transaction ID</label>
+            <input
+              type="text"
+              id="fund-utr"
+              name="utr"
+              placeholder="Enter transaction ID"
+              required
+            >
+
+            <button type="submit" class="btn-primary">
+              Submit Payment
+            </button>
+
+          </form>
+
+          <p class="notice">
+            Please enter the correct UTR / Transaction ID.
+            Duplicate transaction IDs are not accepted.
+          </p>
+
+        </div>
+
+        <div class="card">
+          <h3>Payment History</h3>
+
+          <div class="table-wrapper">
+            <table id="payment-history">
+              <thead>
+                <tr>
+                  <th>Amount</th>
+                  <th>UTR</th>
+                  <th>Status</th>
+                  <th>Date</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                <tr>
+                  <td colspan="4" class="empty-message">
+                    No payment history.
+                  </td>
+                </tr>
+              </tbody>
+
+            </table>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- Profile Page -->
+      <section data-page="profile">
+
+        <h2 class="page-title">My Profile</h2>
+
+        <div class="card">
+          <h3>Personal Information</h3>
+
+          <form id="profile-form">
+
+            <label for="profile-name">Full Name</label>
+            <input
+              type="text"
+              id="profile-name"
+              name="name"
+              required
+            >
+
+            <label for="profile-username">Username</label>
+            <input
+              type="text"
+              id="profile-username"
+              name="username"
+              required
+            >
+
+            <label for="profile-email">Email Address</label>
+            <input
+              type="email"
+              id="profile-email"
+              name="email"
+              readonly
+            >
+
+            <label for="profile-mobile">Mobile Number</label>
+            <input
+              type="tel"
+              id="profile-mobile"
+              name="mobile"
+            >
+
+            <button type="submit" class="btn-primary">
+              Update Profile
+            </button>
+
+          </form>
+        </div>
+
+        <!-- Email Change -->
+        <div class="card">
+          <h3>Change Email Address</h3>
+
+          <form id="email-change-form">
+
+            <label for="new-email">New Email Address</label>
+            <input
+              type="email"
+              id="new-email"
+              name="new_email"
+              placeholder="Enter new email"
+              required
+            >
+
+            <button type="submit" class="btn-primary">
+              Send OTP
+            </button>
+
+          </form>
+
+          <div id="email-otp-section" class="hidden">
+
+            <form id="email-verify-form">
+
+              <label for="email-change-otp">Email OTP</label>
+              <input
+                type="text"
+                id="email-change-otp"
+                name="otp"
+                maxlength="6"
+                inputmode="numeric"
+                placeholder="Enter OTP"
+                required
+              >
+
+              <button type="submit" class="btn-primary">
+                Verify OTP
+              </button>
+
+            </form>
+
+          </div>
+        </div>
+
+        <!-- Password Change -->
+        <div class="card">
+          <h3>Change Password</h3>
+
+          <form id="change-password-form">
+
+            <label for="current-password">Current Password</label>
+            <input
+              type="password"
+              id="current-password"
+              name="current_password"
+              required
+            >
+
+            <label for="new-password">New Password</label>
+            <input
+              type="password"
+              id="new-password"
+              name="new_password"
+              minlength="8"
+              required
+            >
+
+            <button type="submit" class="btn-primary">
+              Request Password Change OTP
+            </button>
+
+          </form>
+
+          <div id="password-otp-section" class="hidden">
+
+            <form id="password-verify-form">
+
+              <label for="password-change-otp">Email OTP</label>
+              <input
+                type="text"
+                id="password-change-otp"
+                name="otp"
+                maxlength="6"
+                inputmode="numeric"
+                placeholder="Enter OTP"
+                required
+              >
+
+              <button type="submit" class="btn-primary">
+                Verify OTP & Change Password
+              </button>
+
+            </form>
+
+          </div>
+
+        </div>
+
+      </section>
+
+    </main>
+
+    <!-- WhatsApp Support -->
+    <a
+      id="whatsapp-support"
+      href="#"
+      target="_blank"
+      rel="noopener noreferrer"
+      style="
+        position:fixed;
+        right:20px;
+        bottom:20px;
+        background:#25D366;
+        color:white;
+        padding:12px 17px;
+        border-radius:30px;
+        font-weight:bold;
+        box-shadow:0 4px 15px rgba(0,0,0,.15);
+        z-index:1000;
+      "
+    >
+      WhatsApp Support
+    </a>
+
+    <!-- Footer -->
+    <footer>
+      <p id="footer-text">
+        © <span id="footer-year">2027</span> SERAVYN. All rights reserved.
+      </p>
+    </footer>
+
+  </div>
+
+  <script src="/js/customer.js"></script>
+
 </body>
-  </html>
+</html>
