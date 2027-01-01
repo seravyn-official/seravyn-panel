@@ -129,7 +129,9 @@ export async function initializeDatabase() {
         favicon TEXT DEFAULT '',
         browser_title TEXT DEFAULT '',
         meta_description TEXT DEFAULT '',
-        seo_keywords TEXT DEFAULT ''
+        seo_keywords TEXT DEFAULT '',
+        min_add_funds REAL NOT NULL DEFAULT 100,
+        max_add_funds REAL NOT NULL DEFAULT 10000
       )
     `);
 
@@ -175,12 +177,23 @@ export async function initializeDatabase() {
       ["settings", "favicon", "TEXT DEFAULT ''"],
       ["settings", "browser_title", "TEXT DEFAULT ''"],
       ["settings", "meta_description", "TEXT DEFAULT ''"],
-      ["settings", "seo_keywords", "TEXT DEFAULT ''"]
+      ["settings", "seo_keywords", "TEXT DEFAULT ''"],
+      ["settings", "min_add_funds", "REAL NOT NULL DEFAULT 100"],
+      ["settings", "max_add_funds", "REAL NOT NULL DEFAULT 10000"]
     ];
 
     for (const [table, column, definition] of existingColumns) {
       await ensureColumn(table, column, definition);
     }
+
+    // Ensure the main settings row exists
+    await db.execute(`
+      INSERT INTO settings (id)
+      SELECT 1
+      WHERE NOT EXISTS (
+        SELECT 1 FROM settings WHERE id = 1
+      )
+    `);
 
     // Prevent duplicate UTR numbers across customers
     const duplicates = await db.execute(`
