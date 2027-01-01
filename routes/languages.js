@@ -23,7 +23,8 @@ router.get("/:language", async (req, res) => {
       sql: `
         SELECT translation_key, translation_value
         FROM language_translations
-        WHERE language = ?
+        WHERE language_code = ?
+        ORDER BY translation_key
       `,
       args: [language]
     });
@@ -34,14 +35,15 @@ router.get("/:language", async (req, res) => {
       translations[row.translation_key] = row.translation_value;
     }
 
-    res.json({
+    return res.json({
       success: true,
       language,
       translations
     });
   } catch (error) {
     console.error("Language Fetch Error:", error.message);
-    res.status(500).json({
+
+    return res.status(500).json({
       success: false,
       message: "Unable to load translations"
     });
@@ -52,18 +54,22 @@ router.get("/:language", async (req, res) => {
 router.get("/admin/all", requireAdmin, async (req, res) => {
   try {
     const result = await db.execute(`
-      SELECT language, translation_key, translation_value
+      SELECT
+        language_code,
+        translation_key,
+        translation_value
       FROM language_translations
-      ORDER BY translation_key, language
+      ORDER BY translation_key, language_code
     `);
 
-    res.json({
+    return res.json({
       success: true,
       translations: result.rows
     });
   } catch (error) {
     console.error("Admin Language Fetch Error:", error.message);
-    res.status(500).json({
+
+    return res.status(500).json({
       success: false,
       message: "Unable to load language translations"
     });
@@ -73,7 +79,11 @@ router.get("/admin/all", requireAdmin, async (req, res) => {
 // Admin only: Add or update a translation
 router.put("/admin/update", requireAdmin, async (req, res) => {
   try {
-    const { language, translation_key, translation_value } = req.body;
+    const {
+      language,
+      translation_key,
+      translation_value
+    } = req.body;
 
     if (
       !SUPPORTED_LANGUAGES.includes(language) ||
@@ -89,10 +99,13 @@ router.put("/admin/update", requireAdmin, async (req, res) => {
 
     await db.execute({
       sql: `
-        INSERT INTO language_translations
-          (language, translation_key, translation_value)
+        INSERT INTO language_translations (
+          language_code,
+          translation_key,
+          translation_value
+        )
         VALUES (?, ?, ?)
-        ON CONFLICT(language, translation_key)
+        ON CONFLICT(language_code, translation_key)
         DO UPDATE SET
           translation_value = excluded.translation_value
       `,
@@ -103,13 +116,14 @@ router.put("/admin/update", requireAdmin, async (req, res) => {
       ]
     });
 
-    res.json({
+    return res.json({
       success: true,
       message: "Translation updated successfully"
     });
   } catch (error) {
     console.error("Translation Update Error:", error.message);
-    res.status(500).json({
+
+    return res.status(500).json({
       success: false,
       message: "Unable to update translation"
     });
