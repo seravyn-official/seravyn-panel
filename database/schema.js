@@ -1,299 +1,338 @@
 
+"use strict";
+
 import { db } from "../config/database.js";
 
-// SERAVYN PANEL Database Schema
+/* =====================================
+   SERAVYN PANEL
+   DATABASE SCHEMA
+===================================== */
 
-async function createTable(sql) {
-  await db.execute(sql);
-}
+const schema = [
 
-async function ensureColumn(table, column, definition) {
-  const result = await db.execute(`PRAGMA table_info(${table})`);
+  /* =====================================
+     CUSTOMERS
+  ===================================== */
 
-  const exists = result.rows.some(
-    (row) => row.name === column
-  );
+  `CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    username TEXT NOT NULL UNIQUE,
+    email TEXT NOT NULL UNIQUE,
+    mobile TEXT,
+    password_hash TEXT NOT NULL,
+    balance REAL NOT NULL DEFAULT 0,
+    is_blocked INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT
+  )`,
 
-  if (!exists) {
-    await db.execute(
-      `ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`
-    );
+  /* =====================================
+     ADMIN ACCOUNTS
+  ===================================== */
+
+  `CREATE TABLE IF NOT EXISTS admins (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT,
+    username TEXT NOT NULL UNIQUE,
+    email TEXT UNIQUE,
+    password_hash TEXT NOT NULL,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT
+  )`,
+
+  /* =====================================
+     SERVICES
+  ===================================== */
+
+  `CREATE TABLE IF NOT EXISTS services (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL,
+    provider_price REAL NOT NULL DEFAULT 0,
+    selling_price REAL NOT NULL DEFAULT 0,
+    profit REAL NOT NULL DEFAULT 0,
+    min_qty INTEGER NOT NULL DEFAULT 1,
+    max_qty INTEGER NOT NULL DEFAULT 1000,
+    description TEXT,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT
+  )`,
+
+  /* =====================================
+     ORDERS
+  ===================================== */
+
+  `CREATE TABLE IF NOT EXISTS orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id TEXT NOT NULL UNIQUE,
+    user_id INTEGER NOT NULL,
+    service_id INTEGER,
+    service_name TEXT NOT NULL,
+    link TEXT NOT NULL,
+    quantity INTEGER NOT NULL,
+    charge REAL NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'Pending',
+    main_provider_order_id TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE SET NULL
+  )`,
+
+  /* =====================================
+     PAYMENTS
+  ===================================== */
+
+  `CREATE TABLE IF NOT EXISTS payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    amount REAL NOT NULL,
+    utr TEXT NOT NULL UNIQUE,
+    method TEXT NOT NULL DEFAULT 'UPI',
+    status TEXT NOT NULL DEFAULT 'Pending',
+    approved_by INTEGER,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  )`,
+
+  /* =====================================
+     WALLET TRANSACTIONS
+  ===================================== */
+
+  `CREATE TABLE IF NOT EXISTS wallet_transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    amount REAL NOT NULL,
+    transaction_type TEXT NOT NULL,
+    reference_type TEXT,
+    reference_id INTEGER,
+    description TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  )`,
+
+  /* =====================================
+     OTP RECORDS
+  ===================================== */
+
+  `CREATE TABLE IF NOT EXISTS otp_codes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id INTEGER NOT NULL,
+    purpose TEXT NOT NULL,
+    otp_hash TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    consumed_at TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
+
+  /* =====================================
+     DAILY ACTION LIMITS
+  ===================================== */
+
+  `CREATE TABLE IF NOT EXISTS daily_action_limits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id INTEGER NOT NULL,
+    purpose TEXT NOT NULL,
+    action_date TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(account_id, purpose, action_date)
+  )`,
+
+  /* =====================================
+     WEBSITE SETTINGS
+  ===================================== */
+
+  `CREATE TABLE IF NOT EXISTS settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    panel_name TEXT NOT NULL DEFAULT 'SERAVYN',
+    upi_id TEXT,
+    whatsapp TEXT,
+    notice TEXT,
+    logo TEXT,
+    favicon TEXT,
+    browser_title TEXT,
+    meta_description TEXT,
+    seo_keywords TEXT,
+    min_add_funds REAL NOT NULL DEFAULT 1,
+    max_add_funds REAL NOT NULL DEFAULT 10000,
+    maintenance_mode INTEGER NOT NULL DEFAULT 0,
+    maintenance_message TEXT,
+    updated_at TEXT
+  )`,
+
+  /* =====================================
+     GLOBAL CUSTOMIZATIONS
+  ===================================== */
+
+  `CREATE TABLE IF NOT EXISTS customizations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    customization_key TEXT NOT NULL UNIQUE,
+    content_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT
+  )`,
+
+  /* =====================================
+     CUSTOMER PAGE CUSTOMIZATION
+  ===================================== */
+
+  `CREATE TABLE IF NOT EXISTS page_customizations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    page_slug TEXT NOT NULL UNIQUE,
+    page_name TEXT,
+    content_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT
+  )`,
+
+  /* =====================================
+     LANGUAGE TRANSLATIONS
+  ===================================== */
+
+  `CREATE TABLE IF NOT EXISTS translations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    language_code TEXT NOT NULL,
+    translation_key TEXT NOT NULL,
+    translation_value TEXT NOT NULL DEFAULT '',
+    updated_at TEXT,
+    UNIQUE(language_code, translation_key)
+  )`,
+
+  /* =====================================
+     INDEXES
+  ===================================== */
+
+  `CREATE INDEX IF NOT EXISTS idx_users_email
+    ON users(email)`,
+
+  `CREATE INDEX IF NOT EXISTS idx_orders_user
+    ON orders(user_id)`,
+
+  `CREATE INDEX IF NOT EXISTS idx_orders_status
+    ON orders(status)`,
+
+  `CREATE INDEX IF NOT EXISTS idx_payments_user
+    ON payments(user_id)`,
+
+  `CREATE INDEX IF NOT EXISTS idx_payments_status
+    ON payments(status)`,
+
+  `CREATE INDEX IF NOT EXISTS idx_wallet_user
+    ON wallet_transactions(user_id)`,
+
+  `CREATE INDEX IF NOT EXISTS idx_otp_account
+    ON otp_codes(account_id, purpose)`,
+
+  `CREATE INDEX IF NOT EXISTS idx_translations_language
+    ON translations(language_code)`
+];
+
+
+/* =====================================
+   INITIAL DEFAULT DATA
+===================================== */
+
+async function insertDefaultData() {
+
+  await db.execute(`
+    INSERT OR IGNORE INTO settings (
+      id,
+      panel_name,
+      min_add_funds,
+      max_add_funds,
+      maintenance_mode,
+      maintenance_message
+    )
+    VALUES (
+      1,
+      'SERAVYN',
+      1,
+      10000,
+      0,
+      'আমাদের ওয়েবসাইট বর্তমানে রক্ষণাবেক্ষণের কাজ চলছে। অনুগ্রহ করে কিছুক্ষণ পরে আবার চেষ্টা করুন।'
+    )
+  `);
+
+  const customizationKeys = [
+    "header",
+    "footer",
+    "homepage",
+    "login",
+    "typography",
+    "theme_light",
+    "theme_dark",
+    "whatsapp_button"
+  ];
+
+  for (const key of customizationKeys) {
+    await db.execute({
+      sql: `
+        INSERT OR IGNORE INTO customizations (
+          customization_key,
+          content_json
+        )
+        VALUES (?, ?)
+      `,
+      args: [key, "{}"]
+    });
+  }
+
+  const pages = [
+    ["dashboard", "Dashboard"],
+    ["services", "Services"],
+    ["orders", "Orders"],
+    ["wallet", "Wallet"],
+    ["profile", "Profile"]
+  ];
+
+  for (const [slug, name] of pages) {
+    await db.execute({
+      sql: `
+        INSERT OR IGNORE INTO page_customizations (
+          page_slug,
+          page_name,
+          content_json
+        )
+        VALUES (?, ?, ?)
+      `,
+      args: [slug, name, "{}"]
+    });
   }
 }
 
+
+/* =====================================
+   DATABASE INITIALIZATION
+===================================== */
+
 export async function initializeDatabase() {
+
+  console.log("SERAVYN: Initializing database...");
+
   try {
-    // 1. Customers
-    await createTable(`
-      CREATE TABLE IF NOT EXISTS users (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT DEFAULT '',
-        username TEXT UNIQUE,
-        email TEXT UNIQUE,
-        mobile TEXT UNIQUE,
-        password TEXT,
-        balance REAL DEFAULT 0,
-        is_blocked INTEGER DEFAULT 0,
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        updated_at TEXT DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
 
-    // 2. Admin Accounts
-    await createTable(`
-      CREATE TABLE IF NOT EXISTS admins (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        username TEXT NOT NULL UNIQUE,
-        email TEXT UNIQUE,
-        password TEXT NOT NULL,
-        is_active INTEGER DEFAULT 1,
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        updated_at TEXT DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
-
-    // 3. Services
-    await createTable(`
-      CREATE TABLE IF NOT EXISTS services (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL,
-        category TEXT,
-        provider_price REAL DEFAULT 0,
-        selling_price REAL DEFAULT 0,
-        profit REAL DEFAULT 0,
-        min_qty INTEGER DEFAULT 1,
-        max_qty INTEGER DEFAULT 1000,
-        description TEXT,
-        is_active INTEGER DEFAULT 1,
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        updated_at TEXT DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
-
-    // 4. Orders
-    await createTable(`
-      CREATE TABLE IF NOT EXISTS orders (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        order_id TEXT UNIQUE,
-        user_id INTEGER NOT NULL,
-        service_name TEXT,
-        link TEXT,
-        quantity INTEGER,
-        charge REAL DEFAULT 0,
-        status TEXT DEFAULT 'Pending',
-        main_provider_order_id TEXT,
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        updated_at TEXT DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
-
-    // 5. Payments
-    await createTable(`
-      CREATE TABLE IF NOT EXISTS payments (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        receipt TEXT UNIQUE,
-        user_id INTEGER NOT NULL,
-        amount REAL NOT NULL,
-        utr TEXT,
-        method TEXT,
-        status TEXT DEFAULT 'Pending',
-        approved_at TEXT,
-        approved_by INTEGER,
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
-
-    // 6. Wallet Transaction History
-    await createTable(`
-      CREATE TABLE IF NOT EXISTS wallet_transactions (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_id INTEGER NOT NULL,
-        type TEXT NOT NULL,
-        amount REAL NOT NULL,
-        balance_before REAL,
-        balance_after REAL,
-        reference_type TEXT,
-        reference_id INTEGER,
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
-
-    // 7. Website Settings
-    await createTable(`
-      CREATE TABLE IF NOT EXISTS settings (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        panel_name TEXT DEFAULT 'SERAVYN',
-        upi_id TEXT DEFAULT '',
-        whatsapp TEXT DEFAULT '',
-        notice TEXT DEFAULT '',
-        logo TEXT DEFAULT '',
-        favicon TEXT DEFAULT '',
-        browser_title TEXT DEFAULT '',
-        meta_description TEXT DEFAULT '',
-        seo_keywords TEXT DEFAULT '',
-        min_add_funds REAL NOT NULL DEFAULT 100,
-        max_add_funds REAL NOT NULL DEFAULT 10000,
-        maintenance_mode INTEGER NOT NULL DEFAULT 0,
-        maintenance_message TEXT DEFAULT 'We are currently performing maintenance. Please check back soon.'
-      )
-    `);
-
-    // 8. Additional Website Settings
-    await createTable(`
-      CREATE TABLE IF NOT EXISTS website_settings (
-        setting_key TEXT PRIMARY KEY,
-        setting_value TEXT DEFAULT ''
-      )
-    `);
-
-    // 9. Individual Page Customization
-    await createTable(`
-      CREATE TABLE IF NOT EXISTS page_customizations (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        page_slug TEXT NOT NULL UNIQUE,
-        content_json TEXT DEFAULT '{}',
-        updated_at TEXT DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
-
-    // 10. Language Management
-    await createTable(`
-      CREATE TABLE IF NOT EXISTS language_translations (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        language_code TEXT NOT NULL,
-        translation_key TEXT NOT NULL,
-        translation_value TEXT DEFAULT '',
-        UNIQUE(language_code, translation_key)
-      )
-    `);
-
-    // 11. OTP Verification Records
-    await createTable(`
-      CREATE TABLE IF NOT EXISTS otp_verifications (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        account_type TEXT NOT NULL,
-        account_id INTEGER NOT NULL,
-        purpose TEXT NOT NULL,
-        target_email TEXT NOT NULL,
-        otp_hash TEXT NOT NULL,
-        attempts INTEGER NOT NULL DEFAULT 0,
-        expires_at INTEGER NOT NULL,
-        last_sent_at INTEGER NOT NULL,
-        consumed_at INTEGER,
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
-
-    // 12. Daily OTP Action Limits
-    await createTable(`
-      CREATE TABLE IF NOT EXISTS otp_daily_limits (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        account_type TEXT NOT NULL,
-        account_id INTEGER NOT NULL,
-        purpose TEXT NOT NULL,
-        action_date TEXT NOT NULL,
-        successful_changes INTEGER NOT NULL DEFAULT 0,
-        UNIQUE(account_type, account_id, purpose, action_date)
-      )
-    `);
-
-    // Compatibility with existing databases
-    const existingColumns = [
-      ["users", "name", "TEXT DEFAULT ''"],
-      ["users", "updated_at", "TEXT"],
-
-      ["services", "created_at", "TEXT"],
-      ["services", "updated_at", "TEXT"],
-
-      ["orders", "main_provider_order_id", "TEXT"],
-      ["orders", "updated_at", "TEXT"],
-
-      ["payments", "approved_at", "TEXT"],
-      ["payments", "approved_by", "INTEGER"],
-
-      ["settings", "logo", "TEXT DEFAULT ''"],
-      ["settings", "favicon", "TEXT DEFAULT ''"],
-      ["settings", "browser_title", "TEXT DEFAULT ''"],
-      ["settings", "meta_description", "TEXT DEFAULT ''"],
-      ["settings", "seo_keywords", "TEXT DEFAULT ''"],
-      ["settings", "min_add_funds", "REAL NOT NULL DEFAULT 100"],
-      ["settings", "max_add_funds", "REAL NOT NULL DEFAULT 10000"],
-      ["settings", "maintenance_mode", "INTEGER NOT NULL DEFAULT 0"],
-      ["settings", "maintenance_message", "TEXT DEFAULT 'We are currently performing maintenance. Please check back soon.'"]
-    ];
-
-    for (const [table, column, definition] of existingColumns) {
-      await ensureColumn(table, column, definition);
+    for (const query of schema) {
+      await db.execute(query);
     }
 
-    // Ensure the main settings row exists
-    await db.execute(`
-      INSERT INTO settings (id)
-      SELECT 1
-      WHERE NOT EXISTS (
-        SELECT 1 FROM settings WHERE id = 1
-      )
-    `);
+    await insertDefaultData();
 
-    // Prevent duplicate UTR numbers across customers
-    const duplicates = await db.execute(`
-      SELECT utr
-      FROM payments
-      WHERE utr IS NOT NULL AND TRIM(utr) != ''
-      GROUP BY utr
-      HAVING COUNT(*) > 1
-      LIMIT 1
-    `);
+    console.log("SERAVYN: Database initialized successfully.");
 
-    if (duplicates.rows.length > 0) {
-      throw new Error(
-        "Duplicate UTR found in existing payment records. Resolve duplicates before enabling UTR protection."
-      );
-    }
-
-    await db.execute(`
-      CREATE UNIQUE INDEX IF NOT EXISTS
-      unique_payment_utr
-      ON payments(utr)
-      WHERE utr IS NOT NULL AND TRIM(utr) != ''
-    `);
-
-    // OTP lookup index
-    await db.execute(`
-      CREATE INDEX IF NOT EXISTS idx_otp_account_purpose
-      ON otp_verifications(account_type, account_id, purpose, created_at)
-    `);
-
-    // OTP expiry lookup index
-    await db.execute(`
-      CREATE INDEX IF NOT EXISTS idx_otp_expiry
-      ON otp_verifications(expires_at)
-    `);
-
-    // Customer and Order indexes
-    await db.execute(`
-      CREATE INDEX IF NOT EXISTS idx_orders_user_id
-      ON orders(user_id)
-    `);
-
-    await db.execute(`
-      CREATE INDEX IF NOT EXISTS idx_payments_user_id
-      ON payments(user_id)
-    `);
-
-    await db.execute(`
-      CREATE INDEX IF NOT EXISTS idx_wallet_user_id
-      ON wallet_transactions(user_id)
-    `);
-
-    console.log("SERAVYN Database Schema Ready");
+    return true;
 
   } catch (error) {
+
     console.error(
-      "SERAVYN Database Schema Error:",
-      error.message
+      "SERAVYN DATABASE INITIALIZATION ERROR:",
+      error
     );
 
     throw error;
   }
 }
+
+export { schema };
