@@ -1,59 +1,341 @@
+
 import express from "express";
-import { db } from "../server.js";
+import { db } from "../config/database.js";
+import { requireAdmin } from "../middleware/auth.js";
 
 const router = express.Router();
 
-// Get All Services - For User
+// Get Active Services - Customer
 router.get("/all", async (req, res) => {
   try {
-    const result = await db.execute("SELECT * FROM services WHERE is_active = 1 ORDER BY id ASC");
-    res.json({ success: true, services: result.rows });
-  } catch (e) {
-    res.json({ success: false, services: [] });
-  }
-});
+    const result = await db.execute(`
+      SELECT
+        id,
+        name,
+        category,
+        selling_price,
+        min_qty,
+        max_qty,
+        description
+      FROM services
+      WHERE is_active = 1
+      ORDER BY id ASC
+    `);
 
-// Add Service - For Admin
-router.post("/add", async (req, res) => {
-  try {
-    const { name, category, provider_price, selling_price, min_qty, max_qty, description } = req.body;
-    const profit = selling_price - provider_price;
-    await db.execute({
-      sql: "INSERT INTO services (name, category, provider_price, selling_price, profit, min_qty, max_qty, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      args: [name, category || "Instagram", provider_price, selling_price, profit, min_qty || 100, max_qty || 10000, description || ""]
+    res.json({
+      success: true,
+      services: result.rows
     });
-    res.json({ success: true, message: "Service Added" });
-  } catch (e) {
-    res.json({ success: false, message: "Add Failed" });
-  }
-});
-
-// Update Service - For Admin
-router.post("/update", async (req, res) => {
-  try {
-    const { id, name, selling_price, provider_price } = req.body;
-    const profit = selling_price - provider_price;
-    await db.execute({
-      sql: "UPDATE services SET name = ?, selling_price = ?, provider_price = ?, profit = ? WHERE id = ?",
-      args: [name, selling_price, provider_price, profit, id]
+  } catch (error) {
+    console.error("Get Services Error:", error.message);
+    res.status(500).json({
+      success: false,
+      services: [],
+      message: "Unable to load services"
     });
-    res.json({ success: true, message: "Service Updated" });
-  } catch (e) {
-    res.json({ success: false, message: "Update Failed" });
   }
 });
 
-// Delete Service - For Admin
-router.post("/delete", async (req, res) => {
+// Get Active Services - Alternative Route
+router.get("/", async (req, res) => {
+  try {
+    const result = await db.execute(`
+      SELECT
+        id,
+        name,
+        category,
+        selling_price,
+        min_qty,
+        max_qty,
+        description
+      FROM services
+      WHERE is_active = 1
+      ORDER BY id ASC
+    `);
+
+    res.json({
+      success: true,
+      services: result.rows
+    });
+  } catch (error) {
+    console.error("Get Services Error:", error.message);
+    res.status(500).json({
+      success: false,
+      services: [],
+      message: "Unable to load services"
+    });
+  }
+});
+
+// Add Service - Protected
+router.post("/add", requireAdmin, async (req, res) => {
+  try {
+    const {
+      name,
+      category,
+      provider_price,
+      selling_price,
+      min_qty,
+      max_qty,
+      description
+    } = req.body;
+
+    const serviceName = String(name || "").trim();
+    const serviceCategory = String(category || "Instagram").trim();
+
+    const costPrice = Number(provider_price);
+    const salePrice = Number(selling_price);
+    const minimum = min_qty === undefined ? 100 : Number(min_qty);
+    const maximum = max_qty === undefined ? 10000 : Number(max_qty);
+
+    if (!serviceName || !serviceCategory) {
+      return res.status(400).json({
+        success: false,
+        message: "Service name and category are required"
+      });
+    }
+
+    if (
+      !Number.isFinite(costPrice) ||
+      !Number.isFinite(salePrice) ||
+      costPrice < 0 ||
+      salePrice < 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service price"
+      });
+    }
+
+    if (
+      !Number.isSafeInteger(minimum) ||
+      !Number.isSafeInteger(maximum) ||
+      minimum < 1 ||
+      maximum < minimum
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid quantity limits"
+      });
+    }
+
+    const profit = Number((salePrice - costPrice).toFixed(2));
+
+    await db.execute({
+      sql: `
+        INSERT INTO services
+        (
+          name,
+          category,
+          provider_price,
+          selling_price,
+          profit,
+          min_qty,
+          max_qty,
+          description
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `,
+      args: [
+        serviceName,
+        serviceCategory,
+        costPrice,
+        salePrice,
+        profit,
+        minimum,
+        maximum,
+        String(description || "").trim()
+      ]
+    });
+
+    res.status(201).json({
+      success: true,
+      message: "Service Added Successfully"
+    });
+
+  } catch (error) {
+    console.error("Add Service Error:", error.message);
+    res.status(500).json({
+      success: false,
+      message: "Unable to add service"
+    });
+  }
+});
+
+// Update Service - Protected
+router.post("/update", requireAdmin, async (req, res) => {
   try {
     const { id } = req.body;
-    await db.execute({
-      sql: "UPDATE services SET is_active = 0 WHERE id = ?",
-      args: [id]
+
+    const serviceId = Number(id);
+
+    if (!Number.isSafeInteger(serviceId) || serviceId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service ID"
+      });
+    }
+
+    const existing = await db.execute({
+      sql: "SELECT * FROM services WHERE id = ?",
+      args: [serviceId]
     });
-    res.json({ success: true, message: "Service Deleted" });
-  } catch (e) {
-    res.json({ success: false, message: "Delete Failed" });
+
+    if (existing.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Service not found"
+      });
+    }
+
+    const oldService = existing.rows[0];
+
+    const name =
+      req.body.name === undefined
+        ? oldService.name
+        : String(req.body.name).trim();
+
+    const category =
+      req.body.category === undefined
+        ? oldService.category
+        : String(req.body.category).trim();
+
+    const providerPrice =
+      req.body.provider_price === undefined
+        ? Number(oldService.provider_price)
+        : Number(req.body.provider_price);
+
+    const sellingPrice =
+      req.body.selling_price === undefined
+        ? Number(oldService.selling_price)
+        : Number(req.body.selling_price);
+
+    const minQty =
+      req.body.min_qty === undefined
+        ? Number(oldService.min_qty)
+        : Number(req.body.min_qty);
+
+    const maxQty =
+      req.body.max_qty === undefined
+        ? Number(oldService.max_qty)
+        : Number(req.body.max_qty);
+
+    const description =
+      req.body.description === undefined
+        ? oldService.description
+        : String(req.body.description).trim();
+
+    if (!name || !category) {
+      return res.status(400).json({
+        success: false,
+        message: "Service name and category are required"
+      });
+    }
+
+    if (
+      !Number.isFinite(providerPrice) ||
+      !Number.isFinite(sellingPrice) ||
+      providerPrice < 0 ||
+      sellingPrice < 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service price"
+      });
+    }
+
+    if (
+      !Number.isSafeInteger(minQty) ||
+      !Number.isSafeInteger(maxQty) ||
+      minQty < 1 ||
+      maxQty < minQty
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid quantity limits"
+      });
+    }
+
+    const profit = Number(
+      (sellingPrice - providerPrice).toFixed(2)
+    );
+
+    await db.execute({
+      sql: `
+        UPDATE services
+        SET
+          name = ?,
+          category = ?,
+          provider_price = ?,
+          selling_price = ?,
+          profit = ?,
+          min_qty = ?,
+          max_qty = ?,
+          description = ?
+        WHERE id = ?
+      `,
+      args: [
+        name,
+        category,
+        providerPrice,
+        sellingPrice,
+        profit,
+        minQty,
+        maxQty,
+        description || "",
+        serviceId
+      ]
+    });
+
+    res.json({
+      success: true,
+      message: "Service Updated Successfully"
+    });
+
+  } catch (error) {
+    console.error("Update Service Error:", error.message);
+    res.status(500).json({
+      success: false,
+      message: "Unable to update service"
+    });
+  }
+});
+
+// Delete Service - Protected (Soft Delete)
+router.post("/delete", requireAdmin, async (req, res) => {
+  try {
+    const serviceId = Number(req.body.id);
+
+    if (!Number.isSafeInteger(serviceId) || serviceId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service ID"
+      });
+    }
+
+    const result = await db.execute({
+      sql: "UPDATE services SET is_active = 0 WHERE id = ? AND is_active = 1",
+      args: [serviceId]
+    });
+
+    if (Number(result.rowsAffected) === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Service not found or already inactive"
+      });
+    }
+
+    res.json({
+      success: true,
+      message: "Service Deleted Successfully"
+    });
+
+  } catch (error) {
+    console.error("Delete Service Error:", error.message);
+    res.status(500).json({
+      success: false,
+      message: "Unable to delete service"
+    });
   }
 });
 
