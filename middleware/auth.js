@@ -1,5 +1,6 @@
 
 import crypto from "crypto";
+import { db } from "../config/database.js";
 
 const TOKEN_EXPIRY = 7 * 24 * 60 * 60;
 
@@ -82,13 +83,59 @@ export function verifyAccessToken(token) {
     }
 
     return payload;
+
   } catch {
     return null;
   }
 }
 
+// Check account status directly from database
+async function checkAccountStatus(user) {
+  if (user.role === "admin") {
+    const result = await db.execute({
+      sql: `
+        SELECT id, username, is_active
+        FROM admins
+        WHERE id = ?
+        LIMIT 1
+      `,
+      args: [user.id]
+    });
+
+    const account = result.rows[0];
+
+    if (!account || Number(account.is_active) !== 1) {
+      return false;
+    }
+
+    return true;
+  }
+
+  if (user.role === "customer") {
+    const result = await db.execute({
+      sql: `
+        SELECT id, username, is_blocked
+        FROM users
+        WHERE id = ?
+        LIMIT 1
+      `,
+      args: [user.id]
+    });
+
+    const account = result.rows[0];
+
+    if (!account || Number(account.is_blocked) === 1) {
+      return false;
+    }
+
+    return true;
+  }
+
+  return false;
+}
+
 // General authentication
-export function authenticate(req, res, next) {
+export async function authenticate(req, res, next) {
   const authorization = req.headers.authorization || "";
 
   if (!authorization.startsWith("Bearer ")) {
@@ -108,8 +155,27 @@ export function authenticate(req, res, next) {
     });
   }
 
-  req.user = user;
-  next();
+  try {
+    const accountIsValid = await checkAccountStatus(user);
+
+    if (!accountIsValid) {
+      return res.status(401).json({
+        success: false,
+        message: "Account is unavailable. Please login again."
+      });
+    }
+
+    req.user = user;
+    next();
+
+  } catch (error) {
+    console.error("AUTHENTICATION DATABASE ERROR:", error);
+
+    return res.status(503).json({
+      success: false,
+      message: "Authentication service temporarily unavailable"
+    });
+  }
 }
 
 // Customer authentication
