@@ -10,10 +10,6 @@ import { db } from "../config/database.js";
 
 const schema = [
 
-  /* =====================================
-     CUSTOMERS
-  ===================================== */
-
   `CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -27,10 +23,6 @@ const schema = [
     updated_at TEXT
   )`,
 
-  /* =====================================
-     ADMIN ACCOUNTS
-  ===================================== */
-
   `CREATE TABLE IF NOT EXISTS admins (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT,
@@ -41,10 +33,6 @@ const schema = [
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT
   )`,
-
-  /* =====================================
-     SERVICES
-  ===================================== */
 
   `CREATE TABLE IF NOT EXISTS services (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -60,10 +48,6 @@ const schema = [
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT
   )`,
-
-  /* =====================================
-     ORDERS
-  ===================================== */
 
   `CREATE TABLE IF NOT EXISTS orders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -82,10 +66,6 @@ const schema = [
     FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE SET NULL
   )`,
 
-  /* =====================================
-     PAYMENTS
-  ===================================== */
-
   `CREATE TABLE IF NOT EXISTS payments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
@@ -99,10 +79,6 @@ const schema = [
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   )`,
 
-  /* =====================================
-     WALLET TRANSACTIONS
-  ===================================== */
-
   `CREATE TABLE IF NOT EXISTS wallet_transactions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
@@ -115,10 +91,6 @@ const schema = [
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   )`,
 
-  /* =====================================
-     OTP RECORDS
-  ===================================== */
-
   `CREATE TABLE IF NOT EXISTS otp_codes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     account_id INTEGER NOT NULL,
@@ -130,10 +102,6 @@ const schema = [
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
 
-  /* =====================================
-     DAILY ACTION LIMITS
-  ===================================== */
-
   `CREATE TABLE IF NOT EXISTS daily_action_limits (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     account_id INTEGER NOT NULL,
@@ -142,10 +110,6 @@ const schema = [
     count INTEGER NOT NULL DEFAULT 0,
     UNIQUE(account_id, purpose, action_date)
   )`,
-
-  /* =====================================
-     WEBSITE SETTINGS
-  ===================================== */
 
   `CREATE TABLE IF NOT EXISTS settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -165,20 +129,12 @@ const schema = [
     updated_at TEXT
   )`,
 
-  /* =====================================
-     GLOBAL CUSTOMIZATIONS
-  ===================================== */
-
   `CREATE TABLE IF NOT EXISTS customizations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     customization_key TEXT NOT NULL UNIQUE,
     content_json TEXT NOT NULL DEFAULT '{}',
     updated_at TEXT
   )`,
-
-  /* =====================================
-     CUSTOMER PAGE CUSTOMIZATION
-  ===================================== */
 
   `CREATE TABLE IF NOT EXISTS page_customizations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -188,10 +144,6 @@ const schema = [
     updated_at TEXT
   )`,
 
-  /* =====================================
-     LANGUAGE TRANSLATIONS
-  ===================================== */
-
   `CREATE TABLE IF NOT EXISTS translations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     language_code TEXT NOT NULL,
@@ -200,10 +152,6 @@ const schema = [
     updated_at TEXT,
     UNIQUE(language_code, translation_key)
   )`,
-
-  /* =====================================
-     INDEXES
-  ===================================== */
 
   `CREATE INDEX IF NOT EXISTS idx_users_email
     ON users(email)`,
@@ -229,6 +177,81 @@ const schema = [
   `CREATE INDEX IF NOT EXISTS idx_translations_language
     ON translations(language_code)`
 ];
+
+
+/* =====================================
+   SAFE DATABASE MIGRATIONS
+   Existing data will NOT be deleted.
+===================================== */
+
+async function ensureColumn(tableName, columnName, definition) {
+
+  const result = await db.execute(
+    `PRAGMA table_info("${tableName}")`
+  );
+
+  const exists = result.rows.some(
+    row => row.name === columnName
+  );
+
+  if (!exists) {
+
+    await db.execute(
+      `ALTER TABLE "${tableName}"
+       ADD COLUMN "${columnName}" ${definition}`
+    );
+
+    console.log(
+      `SERAVYN: Added ${tableName}.${columnName}`
+    );
+  }
+}
+
+async function runMigrations() {
+
+  // Ensure all current website settings exist.
+  await ensureColumn(
+    "settings",
+    "panel_name",
+    "TEXT NOT NULL DEFAULT 'SERAVYN'"
+  );
+
+  await ensureColumn("settings", "upi_id", "TEXT");
+  await ensureColumn("settings", "whatsapp", "TEXT");
+  await ensureColumn("settings", "notice", "TEXT");
+  await ensureColumn("settings", "logo", "TEXT");
+  await ensureColumn("settings", "favicon", "TEXT");
+  await ensureColumn("settings", "browser_title", "TEXT");
+  await ensureColumn("settings", "meta_description", "TEXT");
+  await ensureColumn("settings", "seo_keywords", "TEXT");
+
+  await ensureColumn(
+    "settings",
+    "min_add_funds",
+    "REAL NOT NULL DEFAULT 1"
+  );
+
+  await ensureColumn(
+    "settings",
+    "max_add_funds",
+    "REAL NOT NULL DEFAULT 10000"
+  );
+
+  // Maintenance Mode columns.
+  await ensureColumn(
+    "settings",
+    "maintenance_mode",
+    "INTEGER NOT NULL DEFAULT 0"
+  );
+
+  await ensureColumn(
+    "settings",
+    "maintenance_message",
+    "TEXT"
+  );
+
+  await ensureColumn("settings", "updated_at", "TEXT");
+}
 
 
 /* =====================================
@@ -268,6 +291,7 @@ async function insertDefaultData() {
   ];
 
   for (const key of customizationKeys) {
+
     await db.execute({
       sql: `
         INSERT OR IGNORE INTO customizations (
@@ -289,6 +313,7 @@ async function insertDefaultData() {
   ];
 
   for (const [slug, name] of pages) {
+
     await db.execute({
       sql: `
         INSERT OR IGNORE INTO page_customizations (
@@ -314,13 +339,20 @@ export async function initializeDatabase() {
 
   try {
 
+    // Create tables and indexes first.
     for (const query of schema) {
       await db.execute(query);
     }
 
+    // Update existing database safely.
+    await runMigrations();
+
+    // Insert missing default records.
     await insertDefaultData();
 
-    console.log("SERAVYN: Database initialized successfully.");
+    console.log(
+      "SERAVYN: Database initialized successfully."
+    );
 
     return true;
 
