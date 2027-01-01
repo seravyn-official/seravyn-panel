@@ -209,13 +209,8 @@ async function ensureColumn(tableName, columnName, definition) {
 
 async function runMigrations() {
 
-  // Ensure all current website settings exist.
-  await ensureColumn(
-    "settings",
-    "panel_name",
-    "TEXT NOT NULL DEFAULT 'SERAVYN'"
-  );
-
+  // Website settings.
+  await ensureColumn("settings", "panel_name", "TEXT NOT NULL DEFAULT 'SERAVYN'");
   await ensureColumn("settings", "upi_id", "TEXT");
   await ensureColumn("settings", "whatsapp", "TEXT");
   await ensureColumn("settings", "notice", "TEXT");
@@ -224,33 +219,16 @@ async function runMigrations() {
   await ensureColumn("settings", "browser_title", "TEXT");
   await ensureColumn("settings", "meta_description", "TEXT");
   await ensureColumn("settings", "seo_keywords", "TEXT");
-
-  await ensureColumn(
-    "settings",
-    "min_add_funds",
-    "REAL NOT NULL DEFAULT 1"
-  );
-
-  await ensureColumn(
-    "settings",
-    "max_add_funds",
-    "REAL NOT NULL DEFAULT 10000"
-  );
-
-  // Maintenance Mode columns.
-  await ensureColumn(
-    "settings",
-    "maintenance_mode",
-    "INTEGER NOT NULL DEFAULT 0"
-  );
-
-  await ensureColumn(
-    "settings",
-    "maintenance_message",
-    "TEXT"
-  );
-
+  await ensureColumn("settings", "min_add_funds", "REAL NOT NULL DEFAULT 1");
+  await ensureColumn("settings", "max_add_funds", "REAL NOT NULL DEFAULT 10000");
+  await ensureColumn("settings", "maintenance_mode", "INTEGER NOT NULL DEFAULT 0");
+  await ensureColumn("settings", "maintenance_message", "TEXT");
   await ensureColumn("settings", "updated_at", "TEXT");
+
+  // Page customization migrations.
+  await ensureColumn("page_customizations", "page_name", "TEXT");
+  await ensureColumn("page_customizations", "content_json", "TEXT NOT NULL DEFAULT '{}'");
+  await ensureColumn("page_customizations", "updated_at", "TEXT");
 }
 
 
@@ -339,15 +317,12 @@ export async function initializeDatabase() {
 
   try {
 
-    // Create tables and indexes first.
     for (const query of schema) {
       await db.execute(query);
     }
 
-    // Update existing database safely.
     await runMigrations();
 
-    // Insert missing default records.
     await insertDefaultData();
 
     console.log(
