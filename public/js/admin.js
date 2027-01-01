@@ -44,7 +44,9 @@ async function adminRequest(endpoint, options = {}) {
   try {
     data = await response.json();
   } catch {
-    throw new Error("সার্ভার থেকে সঠিক উত্তর পাওয়া যায়নি");
+    if (!response.ok) {
+      throw new Error("সার্ভার থেকে সঠিক উত্তর পাওয়া যায়নি");
+    }
   }
 
   if (!response.ok) {
@@ -68,6 +70,7 @@ function adminMessage(message, type = "success") {
   if (!box) {
     box = document.createElement("div");
     box.id = "admin-message";
+    box.className = "admin-alert";
     document.body.prepend(box);
   }
 
@@ -83,7 +86,71 @@ function adminMessage(message, type = "success") {
 }
 
 /* =====================================
-   ADMIN LOGIN
+   COMMON HELPERS
+===================================== */
+
+function money(amount) {
+  return "₹" + Number(amount || 0).toFixed(2);
+}
+
+function setAdminText(selector, value) {
+  const element = document.querySelector(selector);
+
+  if (element && value !== undefined && value !== null) {
+    element.textContent = value;
+  }
+}
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[character]);
+}
+
+function makeActionButton(label, action, id, extra = {}) {
+  const button = document.createElement("button");
+
+  button.type = "button";
+  button.className = "admin-btn admin-btn-secondary";
+  button.textContent = label;
+  button.dataset.adminAction = action;
+  button.dataset.id = String(id);
+
+  Object.entries(extra).forEach(([key, value]) => {
+    button.dataset[key] = String(value);
+  });
+
+  return button;
+}
+
+function addCell(row, value) {
+  const cell = document.createElement("td");
+  cell.textContent = value === undefined || value === null
+    ? ""
+    : String(value);
+
+  row.appendChild(cell);
+  return cell;
+}
+
+function addActionCell(row, buttons) {
+  const cell = document.createElement("td");
+  const wrapper = document.createElement("div");
+
+  wrapper.className = "admin-toolbar";
+
+  buttons.forEach(button => wrapper.appendChild(button));
+
+  cell.appendChild(wrapper);
+  row.appendChild(cell);
+}
+
+/* =====================================
+   ADMIN LOGIN / LOGOUT
 ===================================== */
 
 async function adminLogin(form) {
@@ -93,23 +160,28 @@ async function adminLogin(form) {
     const data = await adminRequest("/auth/admin/login", {
       method: "POST",
       body: JSON.stringify({
-        username: formData.get("username"),
+        username: formData.get("identity") || formData.get("username"),
+        email: formData.get("identity") || "",
         password: formData.get("password")
       })
     });
 
+    if (!data.token) {
+      throw new Error("লগইন টোকেন পাওয়া যায়নি");
+    }
+
     adminState.token = data.token;
-    adminState.admin = data.admin;
+    adminState.admin = data.admin || null;
 
     localStorage.setItem("seravyn_admin_token", data.token);
     localStorage.setItem(
       "seravyn_admin",
-      JSON.stringify(data.admin)
+      JSON.stringify(data.admin || null)
     );
 
     showAdminPage("dashboard");
 
-    await loadAdminDashboard();
+    await loadInitialAdminData();
 
     adminMessage("সফলভাবে লগইন হয়েছে");
   } catch (error) {
@@ -125,6 +197,7 @@ function adminLogout() {
   localStorage.removeItem("seravyn_admin");
 
   showAdminPage("login");
+  adminMessage("আপনি লগআউট করেছেন");
 }
 
 /* =====================================
@@ -133,6 +206,12 @@ function adminLogout() {
 
 function showAdminPage(page) {
   adminState.currentPage = page;
+
+  const application = document.querySelector("#admin-application");
+
+  if (application) {
+    application.hidden = page === "login";
+  }
 
   document.querySelectorAll("[data-admin-page]").forEach(element => {
     element.hidden = element.dataset.adminPage !== page;
@@ -144,6 +223,42 @@ function showAdminPage(page) {
       element.dataset.adminLink === page
     );
   });
+
+  const loaders = {
+    dashboard: loadAdminDashboard,
+    customers: loadCustomers,
+    orders: loadAdminOrders,
+    payments: loadAdminPayments,
+    services: loadAdminServices,
+    settings: loadWebsiteSettings,
+    customizations: loadCustomizations,
+    pages: loadPageCustomizations,
+    languages: loadAllTranslations
+  };
+
+  if (adminState.token && loaders[page]) {
+    loaders[page]();
+  }
+}
+
+/* =====================================
+   INITIAL DATA
+===================================== */
+
+async function loadInitialAdminData() {
+  showAdminPage("dashboard");
+
+  await Promise.allSettled([
+    loadAdminDashboard(),
+    loadCustomers(),
+    loadAdminOrders(),
+    loadAdminPayments(),
+    loadAdminServices(),
+    loadWebsiteSettings(),
+    loadCustomizations(),
+    loadPageCustomizations(),
+    loadAllTranslations()
+  ]);
 }
 
 /* =====================================
@@ -153,14 +268,12 @@ function showAdminPage(page) {
 async function loadAdminDashboard() {
   try {
     const data = await adminRequest("/admin/stats");
-
     const stats = data.stats || data;
 
-    setAdminText("[data-stat-users]", stats.total_users);
-    setAdminText("[data-stat-orders]", stats.total_orders);
+    setAdminText("[data-stat-users]", stats.total_users ?? 0);
+    setAdminText("[data-stat-orders]", stats.total_orders ?? 0);
     setAdminText("[data-stat-revenue]", money(stats.total_revenue));
     setAdminText("[data-stat-profit]", money(stats.total_profit));
-
   } catch (error) {
     adminMessage(error.message, "error");
   }
@@ -176,18 +289,39 @@ async function loadCustomers() {
 
     adminState.users = data.users || [];
 
-    renderAdminTable(
-      "#customers-table tbody",
-      adminState.users,
-      [
-        "id",
-        "name",
-        "username",
-        "email",
-        "mobile",
-        "balance"
-      ]
-    );
+    const tbody = document.querySelector("#customers-table tbody");
+    if (!tbody) return;
+
+    tbody.replaceChildren();
+
+    adminState.users.forEach(user => {
+      const row = document.createElement("tr");
+
+      addCell(row, user.id);
+      addCell(row, user.name);
+      addCell(row, user.username);
+      addCell(row, user.email);
+      addCell(row, user.mobile);
+      addCell(row, money(user.balance));
+
+      addActionCell(row, [
+        makeActionButton("Edit", "select-customer", user.id),
+        makeActionButton("Add ₹", "add-balance", user.id),
+        makeActionButton("Deduct ₹", "deduct-balance", user.id),
+        makeActionButton("Reset Password", "reset-password", user.id),
+        makeActionButton(
+          user.is_blocked || user.blocked ? "Unblock" : "Block",
+          "toggle-customer",
+          user.id,
+          {
+            blocked: user.is_blocked || user.blocked ? "false" : "true"
+          }
+        ),
+        makeActionButton("Delete", "delete-customer", user.id)
+      ]);
+
+      tbody.appendChild(row);
+    });
   } catch (error) {
     adminMessage(error.message, "error");
   }
@@ -208,22 +342,28 @@ async function updateCustomer(userId, form) {
     });
 
     adminMessage(data.message || "কাস্টমার তথ্য আপডেট হয়েছে");
-
     await loadCustomers();
   } catch (error) {
     adminMessage(error.message, "error");
   }
 }
 
-async function resetCustomerPassword(userId, newPassword) {
+async function resetCustomerPassword(userId) {
+  const newPassword = prompt("নতুন পাসওয়ার্ড লিখুন:");
+
+  if (!newPassword) return;
+
+  if (newPassword.length < 8) {
+    adminMessage("পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে", "error");
+    return;
+  }
+
   try {
     const data = await adminRequest(
       `/admin/users/${userId}/reset-password`,
       {
         method: "POST",
-        body: JSON.stringify({
-          password: newPassword
-        })
+        body: JSON.stringify({ password: newPassword })
       }
     );
 
@@ -244,8 +384,30 @@ async function changeCustomerStatus(userId, blocked) {
     });
 
     adminMessage(data.message || "অ্যাকাউন্টের অবস্থা পরিবর্তন হয়েছে");
-
     await loadCustomers();
+  } catch (error) {
+    adminMessage(error.message, "error");
+  }
+}
+
+async function deleteCustomer(userId) {
+  const confirmed = confirm(
+    "এই Customer-এর অ্যাকাউন্ট, Wallet, Orders, Payments, UTR এবং সংশ্লিষ্ট সব রেকর্ড স্থায়ীভাবে মুছে যাবে। আপনি কি নিশ্চিত?"
+  );
+
+  if (!confirmed) return;
+
+  try {
+    const data = await adminRequest(`/admin/users/${userId}`, {
+      method: "DELETE"
+    });
+
+    adminMessage(data.message || "Customer মুছে ফেলা হয়েছে");
+
+    await Promise.all([
+      loadCustomers(),
+      loadAdminDashboard()
+    ]);
   } catch (error) {
     adminMessage(error.message, "error");
   }
@@ -255,7 +417,14 @@ async function changeCustomerStatus(userId, blocked) {
    WALLET MANAGEMENT
 ===================================== */
 
-async function adjustCustomerBalance(userId, amount, action) {
+async function adjustCustomerBalance(userId, action) {
+  const amount = Number(prompt("পরিমাণ লিখুন (₹):"));
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    adminMessage("সঠিক পরিমাণ লিখুন", "error");
+    return;
+  }
+
   const endpoint = action === "add"
     ? "/admin/add-balance"
     : "/admin/deduct-balance";
@@ -265,7 +434,7 @@ async function adjustCustomerBalance(userId, amount, action) {
       method: "POST",
       body: JSON.stringify({
         user_id: Number(userId),
-        amount: Number(amount)
+        amount
       })
     });
 
@@ -287,21 +456,30 @@ async function loadAdminOrders() {
 
     adminState.orders = data.orders || [];
 
-    renderAdminTable(
-      "#admin-orders-table tbody",
-      adminState.orders,
-      [
-        "id",
-        "order_id",
-        "username",
-        "service_name",
-        "link",
-        "quantity",
-        "charge",
-        "status",
-        "main_provider_order_id"
-      ]
-    );
+    const tbody = document.querySelector("#admin-orders-table tbody");
+    if (!tbody) return;
+
+    tbody.replaceChildren();
+
+    adminState.orders.forEach(order => {
+      const row = document.createElement("tr");
+
+      addCell(row, order.id);
+      addCell(row, order.order_id);
+      addCell(row, order.username);
+      addCell(row, order.service_name);
+      addCell(row, order.link);
+      addCell(row, order.quantity);
+      addCell(row, money(order.charge));
+      addCell(row, order.status);
+      addCell(row, order.main_provider_order_id);
+
+      addActionCell(row, [
+        makeActionButton("Update", "select-order", order.id)
+      ]);
+
+      tbody.appendChild(row);
+    });
   } catch (error) {
     adminMessage(error.message, "error");
   }
@@ -320,7 +498,10 @@ async function updateOrder(orderId, status, providerOrderId = "") {
 
     adminMessage(data.message || "অর্ডার আপডেট হয়েছে");
 
-    await loadAdminOrders();
+    await Promise.all([
+      loadAdminOrders(),
+      loadAdminDashboard()
+    ]);
   } catch (error) {
     adminMessage(error.message, "error");
   }
@@ -336,52 +517,70 @@ async function loadAdminPayments() {
 
     adminState.payments = data.payments || [];
 
-    renderAdminTable(
-      "#payments-table tbody",
-      adminState.payments,
-      [
-        "id",
-        "username",
-        "amount",
-        "utr",
-        "status",
-        "created_at"
-      ]
-    );
+    const tbody = document.querySelector("#payments-table tbody");
+    if (!tbody) return;
+
+    tbody.replaceChildren();
+
+    adminState.payments.forEach(payment => {
+      const row = document.createElement("tr");
+
+      addCell(row, payment.id);
+      addCell(row, payment.username);
+      addCell(row, money(payment.amount));
+      addCell(row, payment.utr);
+      addCell(row, payment.method || "UPI");
+      addCell(row, payment.status);
+      addCell(row, payment.created_at);
+
+      const buttons = [];
+
+      if (String(payment.status).toLowerCase() === "pending") {
+        buttons.push(
+          makeActionButton("Approve", "approve-payment", payment.id),
+          makeActionButton("Reject", "reject-payment", payment.id)
+        );
+      }
+
+      addActionCell(row, buttons);
+      tbody.appendChild(row);
+    });
   } catch (error) {
     adminMessage(error.message, "error");
   }
 }
 
 async function approvePayment(paymentId) {
+  if (!confirm("এই পেমেন্ট অনুমোদন করবেন?")) return;
+
   try {
     const data = await adminRequest("/payments/approve", {
       method: "POST",
-      body: JSON.stringify({
-        payment_id: Number(paymentId)
-      })
+      body: JSON.stringify({ payment_id: Number(paymentId) })
     });
 
     adminMessage(data.message || "পেমেন্ট অনুমোদিত হয়েছে");
 
-    await loadAdminPayments();
-    await loadCustomers();
+    await Promise.all([
+      loadAdminPayments(),
+      loadCustomers(),
+      loadAdminDashboard()
+    ]);
   } catch (error) {
     adminMessage(error.message, "error");
   }
 }
 
 async function rejectPayment(paymentId) {
+  if (!confirm("এই পেমেন্ট বাতিল করবেন?")) return;
+
   try {
     const data = await adminRequest("/payments/reject", {
       method: "POST",
-      body: JSON.stringify({
-        payment_id: Number(paymentId)
-      })
+      body: JSON.stringify({ payment_id: Number(paymentId) })
     });
 
     adminMessage(data.message || "পেমেন্ট বাতিল হয়েছে");
-
     await loadAdminPayments();
   } catch (error) {
     adminMessage(error.message, "error");
@@ -398,21 +597,31 @@ async function loadAdminServices() {
 
     adminState.services = data.services || [];
 
-    renderAdminTable(
-      "#admin-services-table tbody",
-      adminState.services,
-      [
-        "id",
-        "name",
-        "category",
-        "provider_price",
-        "selling_price",
-        "profit",
-        "min_qty",
-        "max_qty",
-        "description"
-      ]
-    );
+    const tbody = document.querySelector("#admin-services-table tbody");
+    if (!tbody) return;
+
+    tbody.replaceChildren();
+
+    adminState.services.forEach(service => {
+      const row = document.createElement("tr");
+
+      addCell(row, service.id);
+      addCell(row, service.name);
+      addCell(row, service.category);
+      addCell(row, money(service.provider_price));
+      addCell(row, money(service.selling_price));
+      addCell(row, money(service.profit));
+      addCell(row, service.min_qty);
+      addCell(row, service.max_qty);
+      addCell(row, service.description);
+
+      addActionCell(row, [
+        makeActionButton("Edit", "select-service", service.id),
+        makeActionButton("Delete", "delete-service", service.id)
+      ]);
+
+      tbody.appendChild(row);
+    });
   } catch (error) {
     adminMessage(error.message, "error");
   }
@@ -471,14 +680,14 @@ async function editService(serviceId, form) {
 }
 
 async function deleteService(serviceId) {
-  if (!confirm("আপনি কি এই সার্ভিসটি মুছে ফেলতে চান?")) return;
+  if (!confirm("আপনি কি এই সার্ভিসটি স্থায়ীভাবে মুছে ফেলতে চান?")) {
+    return;
+  }
 
   try {
     const data = await adminRequest("/services/delete", {
       method: "POST",
-      body: JSON.stringify({
-        id: Number(serviceId)
-      })
+      body: JSON.stringify({ id: Number(serviceId) })
     });
 
     adminMessage(data.message || "সার্ভিস মুছে ফেলা হয়েছে");
@@ -488,6 +697,29 @@ async function deleteService(serviceId) {
     adminMessage(error.message, "error");
   }
 }
+
+function selectService(serviceId) {
+  const service = adminState.services.find(
+    item => Number(item.id) === Number(serviceId)
+  );
+
+  const form = document.querySelector("[data-edit-service-form]");
+
+  if (!service || !form) return;
+
+  Object.entries(service).forEach(([key, value]) => {
+    if (form.elements[key]) {
+      form.elements[key].value = value ?? "";
+    }
+  });
+
+  if (form.elements.id) {
+    form.elements.id.value = service.id;
+  }
+
+  form.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
 
 /* =====================================
    WEBSITE SETTINGS
@@ -511,6 +743,8 @@ async function loadWebsiteSettings() {
   } catch (error) {
     adminMessage(error.message, "error");
   }
+
+  await loadMaintenanceSettings();
 }
 
 async function saveWebsiteSettings(form) {
@@ -534,6 +768,55 @@ async function saveWebsiteSettings(form) {
   }
 }
 
+
+/* =====================================
+   MAINTENANCE MODE
+===================================== */
+
+async function loadMaintenanceSettings() {
+  try {
+    const data = await adminRequest("/settings/admin");
+
+    const settings = data.settings || {};
+
+    const checkbox = document.querySelector("#maintenance-mode");
+    const message = document.querySelector("#maintenance-message");
+
+    if (checkbox) {
+      checkbox.checked = Boolean(Number(settings.maintenance_mode));
+    }
+
+    if (message) {
+      message.value = settings.maintenance_message || "";
+    }
+  } catch (error) {
+    adminMessage(error.message, "error");
+  }
+}
+
+async function saveMaintenanceSettings() {
+  const checkbox = document.querySelector("#maintenance-mode");
+  const message = document.querySelector("#maintenance-message");
+
+  if (!checkbox || !message) return;
+
+  try {
+    const data = await adminRequest("/settings/admin/maintenance", {
+      method: "PUT",
+      body: JSON.stringify({
+        enabled: checkbox.checked,
+        message: message.value.trim()
+      })
+    });
+
+    adminMessage(data.message || "Maintenance Settings সংরক্ষিত হয়েছে");
+    await loadMaintenanceSettings();
+  } catch (error) {
+    adminMessage(error.message, "error");
+  }
+}
+
+
 /* =====================================
    PANEL CUSTOMIZATION
 ===================================== */
@@ -546,11 +829,12 @@ async function loadCustomizations() {
 
     document.querySelectorAll("[data-customization-key]").forEach(input => {
       const key = input.dataset.customizationKey;
+      const value = adminState.customizations[key];
 
-      if (adminState.customizations[key] !== undefined) {
-        input.value = typeof adminState.customizations[key] === "object"
-          ? JSON.stringify(adminState.customizations[key])
-          : adminState.customizations[key];
+      if (value !== undefined) {
+        input.value = typeof value === "object"
+          ? JSON.stringify(value, null, 2)
+          : value;
       }
     });
   } catch (error) {
@@ -574,19 +858,16 @@ async function saveCustomization(key, value) {
       `/settings/admin/customization/${encodeURIComponent(key)}`,
       {
         method: "PUT",
-        body: JSON.stringify({
-          content: parsedValue
-        })
+        body: JSON.stringify({ content: parsedValue })
       }
     );
 
     adminMessage(data.message || "ডিজাইন সেটিংস সংরক্ষিত হয়েছে");
-
-    await loadCustomizations();
   } catch (error) {
     adminMessage(error.message, "error");
   }
 }
+
 
 /* =====================================
    PAGE CUSTOMIZATION
@@ -595,29 +876,61 @@ async function saveCustomization(key, value) {
 async function loadPageCustomizations() {
   try {
     const data = await adminRequest("/settings/admin/pages");
-
     const pages = data.pages || [];
 
-    renderAdminTable(
-      "#page-customizations-table tbody",
-      pages,
-      ["page_slug", "content_json", "updated_at"]
+    const tbody = document.querySelector(
+      "#page-customizations-table tbody"
     );
+
+    if (!tbody) return;
+
+    tbody.replaceChildren();
+
+    pages.forEach(page => {
+      const row = document.createElement("tr");
+
+      addCell(row, page.page_name || page.title || page.page_slug);
+      addCell(row, page.page_slug);
+
+      const contentCell = document.createElement("td");
+      const textarea = document.createElement("textarea");
+
+      textarea.className = "admin-input";
+      textarea.rows = 4;
+      textarea.value = typeof page.content_json === "string"
+        ? page.content_json
+        : JSON.stringify(page.content_json || {}, null, 2);
+
+      contentCell.appendChild(textarea);
+
+      const saveButton = document.createElement("button");
+      saveButton.type = "button";
+      saveButton.className = "admin-btn";
+      saveButton.textContent = "Save";
+
+      saveButton.addEventListener("click", () => {
+        savePageCustomization(page.page_slug, textarea.value);
+      });
+
+      contentCell.appendChild(saveButton);
+      row.appendChild(contentCell);
+      tbody.appendChild(row);
+    });
   } catch (error) {
     adminMessage(error.message, "error");
   }
 }
 
 async function savePageCustomization(slug, content) {
-  let parsedContent = content;
+  let parsedContent;
 
-  if (typeof content === "string") {
-    try {
-      parsedContent = JSON.parse(content);
-    } catch {
-      adminMessage("সঠিক JSON কনটেন্ট দিন", "error");
-      return;
-    }
+  try {
+    parsedContent = typeof content === "string"
+      ? JSON.parse(content)
+      : content;
+  } catch {
+    adminMessage("সঠিক JSON কনটেন্ট দিন", "error");
+    return;
   }
 
   try {
@@ -625,19 +938,16 @@ async function savePageCustomization(slug, content) {
       `/settings/admin/pages/${encodeURIComponent(slug)}`,
       {
         method: "PUT",
-        body: JSON.stringify({
-          content: parsedContent
-        })
+        body: JSON.stringify({ content: parsedContent })
       }
     );
 
     adminMessage(data.message || "পেজের ডিজাইন সংরক্ষিত হয়েছে");
-
-    await loadPageCustomizations();
   } catch (error) {
     adminMessage(error.message, "error");
   }
 }
+
 
 /* =====================================
    LANGUAGE MANAGEMENT
@@ -646,14 +956,47 @@ async function savePageCustomization(slug, content) {
 async function loadAllTranslations() {
   try {
     const data = await adminRequest("/languages/admin/all");
-
     const translations = data.translations || [];
 
-    renderAdminTable(
-      "#translations-table tbody",
-      translations,
-      ["language", "translation_key", "translation_value"]
-    );
+    const tbody = document.querySelector("#translations-table tbody");
+    if (!tbody) return;
+
+    tbody.replaceChildren();
+
+    translations.forEach(item => {
+      const row = document.createElement("tr");
+
+      const language = item.language_code || item.language || "";
+      const key = item.translation_key || "";
+      const value = item.translation_value ?? item.value ?? "";
+
+      addCell(row, language);
+      addCell(row, key);
+
+      const valueCell = document.createElement("td");
+      const input = document.createElement("input");
+
+      input.type = "text";
+      input.className = "admin-input";
+      input.value = value;
+      input.dataset.translation = key;
+      input.dataset.language = language;
+
+      valueCell.appendChild(input);
+
+      const saveButton = document.createElement("button");
+      saveButton.type = "button";
+      saveButton.className = "admin-btn";
+      saveButton.textContent = "Save";
+
+      saveButton.addEventListener("click", () => {
+        updateTranslation(language, key, input.value);
+      });
+
+      valueCell.appendChild(saveButton);
+      row.appendChild(valueCell);
+      tbody.appendChild(row);
+    });
   } catch (error) {
     adminMessage(error.message, "error");
   }
@@ -664,6 +1007,7 @@ async function updateTranslation(language, key, value) {
     const data = await adminRequest("/languages/admin/update", {
       method: "PUT",
       body: JSON.stringify({
+        language_code: language,
         language,
         translation_key: key,
         translation_value: value
@@ -671,12 +1015,11 @@ async function updateTranslation(language, key, value) {
     });
 
     adminMessage(data.message || "অনুবাদ সংরক্ষিত হয়েছে");
-
-    await loadAllTranslations();
   } catch (error) {
     adminMessage(error.message, "error");
   }
 }
+
 
 /* =====================================
    CUSTOMER EXPORT
@@ -684,12 +1027,34 @@ async function updateTranslation(language, key, value) {
 
 async function exportCustomers(format = "csv") {
   try {
-    if (!["csv", "excel"].includes(format)) {
-      throw new Error("অবৈধ Export Format");
-    }
-
     if (!adminState.users.length) {
       await loadCustomers();
+    }
+
+    if (format === "excel") {
+      const response = await fetch(
+        `${API_BASE}/admin/users/export?format=xlsx`,
+        {
+          headers: {
+            Authorization: `Bearer ${adminState.token}`
+          }
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          "Excel Export API এখনো প্রস্তুত নয়। CSV Export ব্যবহার করুন।"
+        );
+      }
+
+      const blob = await response.blob();
+      downloadBlob(
+        blob,
+        `seravyn-customers-${Date.now()}.xlsx`
+      );
+
+      adminMessage("Excel Export সম্পন্ন হয়েছে");
+      return;
     }
 
     const columns = [
@@ -719,68 +1084,34 @@ async function exportCustomers(format = "csv") {
       { type: "text/csv;charset=utf-8;" }
     );
 
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.download = `seravyn-customers-${Date.now()}.csv`;
-    link.click();
-
-    URL.revokeObjectURL(url);
-
-    adminMessage(
-      format === "excel"
-        ? "CSV ফাইল তৈরি হয়েছে; এটি Excel-এ খোলা যাবে"
-        : "CSV Export সম্পন্ন হয়েছে"
+    downloadBlob(
+      blob,
+      `seravyn-customers-${Date.now()}.csv`
     );
+
+    adminMessage("CSV Export সম্পন্ন হয়েছে");
   } catch (error) {
     adminMessage(error.message, "error");
   }
 }
 
-/* =====================================
-   COMMON HELPERS
-===================================== */
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
 
-function money(amount) {
-  return "₹" + Number(amount || 0).toFixed(2);
+  link.href = url;
+  link.download = filename;
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function setAdminText(selector, value) {
-  const element = document.querySelector(selector);
-
-  if (element && value !== undefined && value !== null) {
-    element.textContent = value;
-  }
-}
-
-function renderAdminTable(selector, rows, columns) {
-  const tbody = document.querySelector(selector);
-  if (!tbody) return;
-
-  tbody.replaceChildren();
-
-  rows.forEach(row => {
-    const tr = document.createElement("tr");
-
-    columns.forEach(column => {
-      const td = document.createElement("td");
-      const value = row[column];
-
-      td.textContent =
-        value === undefined || value === null
-          ? ""
-          : String(value);
-
-      tr.appendChild(td);
-    });
-
-    tbody.appendChild(tr);
-  });
-}
 
 /* =====================================
-   EVENT LISTENERS
+   FORM EVENT LISTENERS
 ===================================== */
 
 document.addEventListener("submit", event => {
@@ -789,68 +1120,236 @@ document.addEventListener("submit", event => {
   if (form.matches("#admin-login-form")) {
     event.preventDefault();
     adminLogin(form);
+    return;
   }
 
   if (form.matches("#add-service-form")) {
     event.preventDefault();
     addService(form);
+    return;
   }
 
   if (form.matches("#website-settings-form")) {
     event.preventDefault();
     saveWebsiteSettings(form);
+    return;
   }
 
   if (form.matches("[data-edit-customer-form]")) {
     event.preventDefault();
 
-    updateCustomer(
-      form.dataset.userId,
-      form
-    );
+    const userId =
+      form.elements.user_id?.value ||
+      form.querySelector("[data-user-id]")?.value;
+
+    if (!userId) {
+      adminMessage("Customer ID দিন", "error");
+      return;
+    }
+
+    updateCustomer(userId, form);
+    return;
   }
 
   if (form.matches("[data-edit-service-form]")) {
     event.preventDefault();
 
-    editService(
-      form.dataset.serviceId,
-      form
-    );
+    const serviceId = form.elements.id?.value;
+
+    if (!serviceId) {
+      adminMessage("Service ID দিন", "error");
+      return;
+    }
+
+    editService(serviceId, form);
   }
 });
+
+
+/* =====================================
+   CLICK EVENT LISTENERS
+===================================== */
 
 document.addEventListener("click", event => {
   const pageLink = event.target.closest("[data-admin-link]");
 
   if (pageLink) {
     showAdminPage(pageLink.dataset.adminLink);
+    return;
   }
 
   const button = event.target.closest("[data-admin-action]");
 
-  if (!button) return;
+  if (button) {
+    const action = button.dataset.adminAction;
+    const id = button.dataset.id;
 
-  const action = button.dataset.adminAction;
-  const id = button.dataset.id;
+    switch (action) {
+      case "logout":
+        adminLogout();
+        break;
 
-  if (action === "logout") adminLogout();
-  if (action === "load-customers") loadCustomers();
-  if (action === "load-orders") loadAdminOrders();
-  if (action === "load-payments") loadAdminPayments();
-  if (action === "load-services") loadAdminServices();
-  if (action === "load-settings") loadWebsiteSettings();
-  if (action === "load-customizations") loadCustomizations();
-  if (action === "load-pages") loadPageCustomizations();
-  if (action === "load-translations") loadAllTranslations();
+      case "load-customers":
+        loadCustomers();
+        break;
 
-  if (action === "approve-payment") approvePayment(id);
-  if (action === "reject-payment") rejectPayment(id);
-  if (action === "delete-service") deleteService(id);
+      case "load-orders":
+        loadAdminOrders();
+        break;
 
-  if (action === "export-csv") exportCustomers("csv");
-  if (action === "export-excel") exportCustomers("excel");
+      case "load-payments":
+        loadAdminPayments();
+        break;
+
+      case "load-services":
+        loadAdminServices();
+        break;
+
+      case "load-settings":
+        loadWebsiteSettings();
+        break;
+
+      case "load-customizations":
+        loadCustomizations();
+        break;
+
+      case "load-pages":
+        loadPageCustomizations();
+        break;
+
+      case "load-translations":
+        loadAllTranslations();
+        break;
+
+      case "approve-payment":
+        approvePayment(id);
+        break;
+
+      case "reject-payment":
+        rejectPayment(id);
+        break;
+
+      case "delete-service":
+        deleteService(id);
+        break;
+
+      case "delete-customer":
+        deleteCustomer(id);
+        break;
+
+      case "add-balance":
+        adjustCustomerBalance(id, "add");
+        break;
+
+      case "deduct-balance":
+        adjustCustomerBalance(id, "deduct");
+        break;
+
+      case "reset-password":
+        resetCustomerPassword(id);
+        break;
+
+      case "toggle-customer":
+        changeCustomerStatus(id, button.dataset.blocked === "true");
+        break;
+
+      case "select-customer":
+        selectCustomer(id);
+        break;
+
+      case "select-service":
+        selectService(id);
+        break;
+
+      case "select-order":
+        selectOrder(id);
+        break;
+
+      case "export-csv":
+        exportCustomers("csv");
+        break;
+
+      case "export-excel":
+        exportCustomers("excel");
+        break;
+    }
+  }
 });
+
+
+/* =====================================
+   SELECT CUSTOMER
+===================================== */
+
+function selectCustomer(userId) {
+  const user = adminState.users.find(
+    item => Number(item.id) === Number(userId)
+  );
+
+  const form = document.querySelector("[data-edit-customer-form]");
+
+  if (!user || !form) return;
+
+  Object.entries(user).forEach(([key, value]) => {
+    if (form.elements[key]) {
+      form.elements[key].value = value ?? "";
+    }
+  });
+
+  if (form.elements.user_id) {
+    form.elements.user_id.value = user.id;
+  }
+
+  form.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+
+/* =====================================
+   SELECT ORDER
+===================================== */
+
+function selectOrder(orderId) {
+  const order = adminState.orders.find(
+    item => Number(item.id) === Number(orderId)
+  );
+
+  const form = document.querySelector("#admin-order-update-form");
+
+  if (!order || !form) return;
+
+  form.elements.order_id.value = order.id;
+  form.elements.status.value = order.status || "Pending";
+  form.elements.main_provider_order_id.value =
+    order.main_provider_order_id || "";
+
+  form.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+
+/* =====================================
+   ORDER UPDATE FORM
+===================================== */
+
+document.addEventListener("submit", event => {
+  const form = event.target;
+
+  if (!form.matches("#admin-order-update-form")) return;
+
+  event.preventDefault();
+
+  const formData = new FormData(form);
+
+  updateOrder(
+    formData.get("order_id"),
+    formData.get("status"),
+    formData.get("main_provider_order_id") || ""
+  );
+});
+
+
+/* =====================================
+   CUSTOMIZATION EVENT
+===================================== */
 
 document.addEventListener("change", event => {
   const input = event.target;
@@ -861,35 +1360,29 @@ document.addEventListener("change", event => {
       input.value
     );
   }
+});
 
-  if (input.matches("[data-translation]")) {
-    updateTranslation(
-      input.dataset.language,
-      input.dataset.translation,
-      input.value
-    );
+
+/* =====================================
+   MAINTENANCE BUTTON
+===================================== */
+
+document.addEventListener("click", event => {
+  if (event.target.closest("#save-maintenance-settings")) {
+    saveMaintenanceSettings();
   }
 });
+
 
 /* =====================================
    INITIALIZATION
 ===================================== */
 
-document.addEventListener("DOMContentLoaded", async () => {
-  if (!adminState.token) {
+document.addEventListener("DOMContentLoaded", () => {
+  if (adminState.token) {
+    showAdminPage("dashboard");
+    loadInitialAdminData();
+  } else {
     showAdminPage("login");
-    return;
   }
-
-  showAdminPage("dashboard");
-
-  await Promise.all([
-    loadAdminDashboard(),
-    loadCustomers(),
-    loadAdminOrders(),
-    loadAdminPayments(),
-    loadAdminServices(),
-    loadWebsiteSettings(),
-    loadCustomizations()
-  ]);
 });
