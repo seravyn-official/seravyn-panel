@@ -15,13 +15,11 @@ import { sendOtpEmail } from "../config/email.js";
 
 const router = express.Router();
 
-/* =====================================
-   OTP CONFIGURATION
-===================================== */
-
 const OTP_EXPIRY_MS = 5 * 60 * 1000;
 const OTP_RESEND_MS = 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
+
+/* COMMON SECURITY */
 
 function getSecret() {
   const secret = process.env.JWT_SECRET;
@@ -43,9 +41,22 @@ function safeCompareHash(a, b) {
   const first = Buffer.from(String(a), "hex");
   const second = Buffer.from(String(b), "hex");
 
-  if (first.length !== second.length) {
-    return false;
-  }
+  if (
+    first.length !== second.length ||
+    first.length === 0
+  ) return false;
+
+  return timingSafeEqual(first, second);
+}
+
+function safeCompareSecret(a, b) {
+  const first = Buffer.from(String(a));
+  const second = Buffer.from(String(b));
+
+  if (
+    first.length !== second.length ||
+    first.length === 0
+  ) return false;
 
   return timingSafeEqual(first, second);
 }
@@ -65,11 +76,13 @@ function isValidPassword(password) {
     password.length <= 128;
 }
 
-/* =====================================
-   ISSUE FORGOT PASSWORD OTP
-===================================== */
+function normalizeEmail(email) {
+  return String(email || "").trim().toLowerCase();
+}
 
-async function issueForgotPasswordOtp(user) {
+/* GENERIC OTP ISSUE */
+
+async function issueOtp(accountId, email, purpose) {
   const now = Date.now();
 
   const latest = await db.execute({
@@ -77,12 +90,12 @@ async function issueForgotPasswordOtp(user) {
       SELECT *
       FROM otp_codes
       WHERE account_id = ?
-        AND purpose = 'forgot_password'
+        AND purpose = ?
         AND consumed_at IS NULL
       ORDER BY id DESC
       LIMIT 1
     `,
-    args: [user.id]
+    args: [accountId, purpose]
   });
 
   const previous = latest.rows[0];
@@ -119,10 +132,14 @@ async function issueForgotPasswordOtp(user) {
       UPDATE otp_codes
       SET consumed_at = ?
       WHERE account_id = ?
-        AND purpose = 'forgot_password'
+        AND purpose = ?
         AND consumed_at IS NULL
     `,
-    args: [new Date(now).toISOString(), user.id]
+    args: [
+      new Date(now).toISOString(),
+      accountId,
+      purpose
+    ]
   });
 
   const inserted = await db.execute({
@@ -135,17 +152,18 @@ async function issueForgotPasswordOtp(user) {
         attempts,
         consumed_at
       )
-      VALUES (?, 'forgot_password', ?, ?, 0, NULL)
+      VALUES (?, ?, ?, ?, 0, NULL)
     `,
-    args: [user.id, otpHash, expiresAt]
+    args: [
+      accountId,
+      purpose,
+      otpHash,
+      expiresAt
+    ]
   });
 
   try {
-    await sendOtpEmail(
-      user.email,
-      otp,
-      "forgot_password"
-    );
+    await sendOtpEmail(email, otp, "forgot_password");
   } catch (error) {
     await db.execute({
       sql: `
@@ -165,11 +183,9 @@ async function issueForgotPasswordOtp(user) {
   return true;
 }
 
-/* =====================================
-   VERIFY FORGOT PASSWORD OTP
-===================================== */
+/* GENERIC OTP VERIFY */
 
-async function verifyForgotPasswordOtp(userId, enteredOtp) {
+async function verifyOtp(accountId, purpose, enteredOtp) {
   if (
     typeof enteredOtp !== "string" ||
     !/^\d{6}$/.test(enteredOtp)
@@ -185,12 +201,12 @@ async function verifyForgotPasswordOtp(userId, enteredOtp) {
       SELECT *
       FROM otp_codes
       WHERE account_id = ?
-        AND purpose = 'forgot_password'
+        AND purpose = ?
         AND consumed_at IS NULL
       ORDER BY id DESC
       LIMIT 1
     `,
-    args: [userId]
+    args: [accountId, purpose]
   });
 
   const record = result.rows[0];
@@ -275,9 +291,139 @@ async function verifyForgotPasswordOtp(userId, enteredOtp) {
   };
 }
 
-/* =====================================
-   CUSTOMER REGISTRATION
-===================================== */
+/* ONE-TIME INITIAL ADMIN SETUP */
+
+router.post("/admin/setup", async (req, res) => {
+  try {
+    const setupKey = process.env.INITIAL_ADMIN_SETUP_KEY;
+
+    if (!setupKey || setupKey.length < 32) {
+      return res.status(403).json({
+        success: false,
+        message: "Initial Admin Setup বর্তমানে অনুমোদিত নয়"
+      });
+    }
+
+    const suppliedKey = String(req.body.setup_key || "");
+
+    if (!safeCompareSecret(suppliedKey, setupKey)) {
+      return res.status(403).json({
+        success: false,
+        message: "Setup Key সঠিক নয়"
+      });
+    }
+
+    const {
+      name,
+      username,
+      email,
+      password
+    } = req.body;
+
+    const normalizedName = String(name || "").trim();
+    const normalizedUsername = String(username || "").trim();
+    const normalizedEmail = normalizeEmail(email);
+
+    if (
+      !normalizedName ||
+      !normalizedUsername ||
+      !normalizedEmail ||
+      !password
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "সব তথ্য পূরণ করুন"
+      });
+    }
+
+    if (
+      normalizedName.length > 100 ||
+      normalizedUsername.length < 3 ||
+      normalizedUsername.length > 50
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Name অথবা Username সঠিক নয়"
+      });
+    }
+
+    if (!isValidEmail(normalizedEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: "সঠিক Email Address দিন"
+      });
+    }
+
+    if (!isValidPassword(password)) {
+      return res.status(400).json({
+        success: false,
+        message: "Password কমপক্ষে ৮ অক্ষরের হতে হবে"
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+    const transaction = await db.transaction("write");
+
+    try {
+      const existing = await transaction.execute(
+        "SELECT id FROM admins LIMIT 1"
+      );
+
+      if (existing.rows.length > 0) {
+        throw new Error("INITIAL_ADMIN_ALREADY_EXISTS");
+      }
+
+      await transaction.execute({
+        sql: `
+          INSERT INTO admins (
+            name,
+            username,
+            email,
+            password_hash,
+            is_active
+          )
+          VALUES (?, ?, ?, ?, 1)
+        `,
+        args: [
+          normalizedName,
+          normalizedUsername,
+          normalizedEmail,
+          passwordHash
+        ]
+      });
+
+      await transaction.commit();
+
+    } catch (error) {
+      await transaction.rollback();
+      throw error;
+    } finally {
+      transaction.close();
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: "Initial Admin Account সফলভাবে তৈরি হয়েছে। Render থেকে INITIAL_ADMIN_SETUP_KEY মুছে দিন।"
+    });
+
+  } catch (error) {
+    if (error.message === "INITIAL_ADMIN_ALREADY_EXISTS") {
+      return res.status(409).json({
+        success: false,
+        message: "Initial Admin Account ইতিমধ্যে তৈরি হয়েছে"
+      });
+    }
+
+    console.error("INITIAL ADMIN SETUP ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Initial Admin Account তৈরি করা যায়নি"
+    });
+  }
+});
+
+/* CUSTOMER REGISTRATION */
 
 async function registerCustomer(req, res) {
   try {
@@ -316,7 +462,8 @@ async function registerCustomer(req, res) {
       });
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedEmail = normalizeEmail(email);
+    const normalizedUsername = String(username).trim();
 
     const existing = await db.execute({
       sql: `
@@ -325,7 +472,7 @@ async function registerCustomer(req, res) {
         WHERE username = ? OR email = ?
         LIMIT 1
       `,
-      args: [username.trim(), normalizedEmail]
+      args: [normalizedUsername, normalizedEmail]
     });
 
     if (existing.rows.length) {
@@ -350,8 +497,8 @@ async function registerCustomer(req, res) {
         VALUES (?, ?, ?, ?, ?, 0)
       `,
       args: [
-        name.trim(),
-        username.trim(),
+        String(name).trim(),
+        normalizedUsername,
         normalizedEmail,
         String(mobile).trim(),
         passwordHash
@@ -376,9 +523,7 @@ async function registerCustomer(req, res) {
 router.post("/signup", registerCustomer);
 router.post("/register", registerCustomer);
 
-/* =====================================
-   CUSTOMER LOGIN
-===================================== */
+/* CUSTOMER LOGIN */
 
 router.post("/login", async (req, res) => {
   try {
@@ -465,9 +610,7 @@ router.post("/login", async (req, res) => {
   }
 });
 
-/* =====================================
-   ADMIN LOGIN
-===================================== */
+/* ADMIN LOGIN */
 
 router.post("/admin/login", async (req, res) => {
   try {
@@ -545,15 +688,11 @@ router.post("/admin/login", async (req, res) => {
   }
 });
 
-/* =====================================
-   FORGOT PASSWORD - REQUEST OTP
-===================================== */
+/* CUSTOMER FORGOT PASSWORD - REQUEST OTP */
 
 router.post("/forgot-password/request-otp", async (req, res) => {
   try {
-    const email = String(req.body.email || "")
-      .trim()
-      .toLowerCase();
+    const email = normalizeEmail(req.body.email);
 
     if (!isValidEmail(email)) {
       return res.status(400).json({
@@ -574,7 +713,6 @@ router.post("/forgot-password/request-otp", async (req, res) => {
 
     const user = result.rows[0];
 
-    // একই ধরনের উত্তর দিয়ে Account Enumeration কমানো।
     if (!user) {
       return res.json({
         success: true,
@@ -582,7 +720,11 @@ router.post("/forgot-password/request-otp", async (req, res) => {
       });
     }
 
-    await issueForgotPasswordOtp(user);
+    await issueOtp(
+      user.id,
+      user.email,
+      "forgot_password"
+    );
 
     return res.json({
       success: true,
@@ -590,7 +732,7 @@ router.post("/forgot-password/request-otp", async (req, res) => {
     });
 
   } catch (error) {
-    console.error("FORGOT PASSWORD OTP ERROR:", error);
+    console.error("CUSTOMER FORGOT PASSWORD OTP ERROR:", error);
 
     return res.status(error.status || 500).json({
       success: false,
@@ -601,16 +743,104 @@ router.post("/forgot-password/request-otp", async (req, res) => {
   }
 });
 
-/* =====================================
-   FORGOT PASSWORD - VERIFY OTP
-===================================== */
+/* SHARED PASSWORD RESET */
+
+async function resetPassword(
+  accountId,
+  purpose,
+  otp,
+  newPassword,
+  tableName
+) {
+  const verification = await verifyOtp(
+    accountId,
+    purpose,
+    otp
+  );
+
+  if (!verification.success) {
+    return verification;
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+
+  const transaction = await db.transaction("write");
+
+  try {
+    const currentOtp = await transaction.execute({
+      sql: `
+        SELECT id, otp_hash, expires_at, attempts, consumed_at
+        FROM otp_codes
+        WHERE id = ?
+          AND account_id = ?
+          AND purpose = ?
+        LIMIT 1
+      `,
+      args: [
+        verification.record.id,
+        accountId,
+        purpose
+      ]
+    });
+
+    const record = currentOtp.rows[0];
+
+    if (
+      !record ||
+      record.consumed_at ||
+      Number(record.attempts) >= OTP_MAX_ATTEMPTS ||
+      Date.now() > new Date(record.expires_at).getTime() ||
+      !safeCompareHash(record.otp_hash, hashOtp(otp))
+    ) {
+      throw new Error("OTP_INVALID");
+    }
+
+    if (!["users", "admins"].includes(tableName)) {
+      throw new Error("INVALID_ACCOUNT_TABLE");
+    }
+
+    await transaction.execute({
+      sql: `
+        UPDATE ${tableName}
+        SET password_hash = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `,
+      args: [passwordHash, accountId]
+    });
+
+    await transaction.execute({
+      sql: `
+        UPDATE otp_codes
+        SET consumed_at = ?
+        WHERE id = ?
+      `,
+      args: [
+        new Date().toISOString(),
+        record.id
+      ]
+    });
+
+    await transaction.commit();
+
+    return {
+      success: true,
+      message: "আপনার Password সফলভাবে পরিবর্তন হয়েছে"
+    };
+
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  } finally {
+    transaction.close();
+  }
+}
+
+/* CUSTOMER FORGOT PASSWORD - VERIFY OTP */
 
 router.post("/forgot-password/verify-otp", async (req, res) => {
   try {
-    const email = String(req.body.email || "")
-      .trim()
-      .toLowerCase();
-
+    const email = normalizeEmail(req.body.email);
     const otp = String(req.body.otp || "");
     const newPassword = req.body.new_password;
 
@@ -618,13 +848,6 @@ router.post("/forgot-password/verify-otp", async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "সঠিক Email Address দিন"
-      });
-    }
-
-    if (!/^\d{6}$/.test(otp)) {
-      return res.status(400).json({
-        success: false,
-        message: "সঠিক ৬ সংখ্যার OTP দিন"
       });
     }
 
@@ -654,85 +877,15 @@ router.post("/forgot-password/verify-otp", async (req, res) => {
       });
     }
 
-    const verification = await verifyForgotPasswordOtp(
+    const outcome = await resetPassword(
       user.id,
-      otp
-    );
-
-    if (!verification.success) {
-      return res.status(400).json(verification);
-    }
-
-    const passwordHash = await bcrypt.hash(
+      "forgot_password",
+      otp,
       newPassword,
-      12
+      "users"
     );
 
-    const transaction = await db.transaction("write");
-
-    try {
-      const currentOtp = await transaction.execute({
-        sql: `
-          SELECT id, otp_hash, expires_at, attempts, consumed_at
-          FROM otp_codes
-          WHERE id = ?
-            AND account_id = ?
-            AND purpose = 'forgot_password'
-          LIMIT 1
-        `,
-        args: [
-          verification.record.id,
-          user.id
-        ]
-      });
-
-      const record = currentOtp.rows[0];
-
-      if (
-        !record ||
-        record.consumed_at ||
-        Number(record.attempts) >= OTP_MAX_ATTEMPTS ||
-        Date.now() > new Date(record.expires_at).getTime() ||
-        !safeCompareHash(record.otp_hash, hashOtp(otp))
-      ) {
-        throw new Error("OTP_INVALID");
-      }
-
-      await transaction.execute({
-        sql: `
-          UPDATE users
-          SET password_hash = ?,
-              updated_at = CURRENT_TIMESTAMP
-          WHERE id = ?
-        `,
-        args: [passwordHash, user.id]
-      });
-
-      await transaction.execute({
-        sql: `
-          UPDATE otp_codes
-          SET consumed_at = ?
-          WHERE id = ?
-        `,
-        args: [
-          new Date().toISOString(),
-          record.id
-        ]
-      });
-
-      await transaction.commit();
-
-    } catch (error) {
-      await transaction.rollback();
-      throw error;
-    } finally {
-      transaction.close();
-    }
-
-    return res.json({
-      success: true,
-      message: "আপনার Password সফলভাবে পরিবর্তন হয়েছে"
-    });
+    return res.status(outcome.success ? 200 : 400).json(outcome);
 
   } catch (error) {
     if (error.message === "OTP_INVALID") {
@@ -742,7 +895,132 @@ router.post("/forgot-password/verify-otp", async (req, res) => {
       });
     }
 
-    console.error("PASSWORD RESET ERROR:", error);
+    console.error("CUSTOMER PASSWORD RESET ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Password পরিবর্তন করা যায়নি"
+    });
+  }
+});
+
+/* ADMIN FORGOT PASSWORD - REQUEST OTP */
+
+router.post("/admin/forgot-password/request-otp", async (req, res) => {
+  try {
+    const email = normalizeEmail(req.body.email);
+
+    if (!isValidEmail(email)) {
+      return res.status(400).json({
+        success: false,
+        message: "সঠিক Email Address দিন"
+      });
+    }
+
+    const result = await db.execute({
+      sql: `
+        SELECT id, email
+        FROM admins
+        WHERE email = ?
+          AND is_active = 1
+        LIMIT 1
+      `,
+      args: [email]
+    });
+
+    const admin = result.rows[0];
+
+    if (!admin) {
+      return res.json({
+        success: true,
+        message: "এই Email নিবন্ধিত থাকলে OTP পাঠানো হবে"
+      });
+    }
+
+    await issueOtp(
+      admin.id,
+      admin.email,
+      "admin_forgot_password"
+    );
+
+    return res.json({
+      success: true,
+      message: "নিবন্ধিত Email-এ OTP পাঠানো হয়েছে"
+    });
+
+  } catch (error) {
+    console.error("ADMIN FORGOT PASSWORD OTP ERROR:", error);
+
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.status
+        ? error.message
+        : "OTP পাঠানো যায়নি। Email Configuration পরীক্ষা করুন।"
+    });
+  }
+});
+
+/* ADMIN FORGOT PASSWORD - VERIFY OTP */
+
+router.post("/admin/forgot-password/verify-otp", async (req, res) => {
+  try {
+    const email = normalizeEmail(req.body.email);
+    const otp = String(req.body.otp || "");
+    const newPassword = req.body.new_password;
+
+    if (!isValidEmail(email)) {
+      return res.status(400).json({
+        success: false,
+        message: "সঠিক Email Address দিন"
+      });
+    }
+
+    if (!isValidPassword(newPassword)) {
+      return res.status(400).json({
+        success: false,
+        message: "নতুন Password কমপক্ষে ৮ অক্ষরের হতে হবে"
+      });
+    }
+
+    const result = await db.execute({
+      sql: `
+        SELECT id
+        FROM admins
+        WHERE email = ?
+          AND is_active = 1
+        LIMIT 1
+      `,
+      args: [email]
+    });
+
+    const admin = result.rows[0];
+
+    if (!admin) {
+      return res.status(400).json({
+        success: false,
+        message: "OTP যাচাই করা যায়নি"
+      });
+    }
+
+    const outcome = await resetPassword(
+      admin.id,
+      "admin_forgot_password",
+      otp,
+      newPassword,
+      "admins"
+    );
+
+    return res.status(outcome.success ? 200 : 400).json(outcome);
+
+  } catch (error) {
+    if (error.message === "OTP_INVALID") {
+      return res.status(400).json({
+        success: false,
+        message: "OTP সঠিক নয় অথবা এর মেয়াদ শেষ হয়েছে"
+      });
+    }
+
+    console.error("ADMIN PASSWORD RESET ERROR:", error);
 
     return res.status(500).json({
       success: false,
