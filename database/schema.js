@@ -27,6 +27,7 @@ export async function initializeDatabase() {
     await createTable(`
       CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT DEFAULT '',
         username TEXT UNIQUE,
         email TEXT UNIQUE,
         mobile TEXT UNIQUE,
@@ -131,7 +132,9 @@ export async function initializeDatabase() {
         meta_description TEXT DEFAULT '',
         seo_keywords TEXT DEFAULT '',
         min_add_funds REAL NOT NULL DEFAULT 100,
-        max_add_funds REAL NOT NULL DEFAULT 10000
+        max_add_funds REAL NOT NULL DEFAULT 10000,
+        maintenance_mode INTEGER NOT NULL DEFAULT 0,
+        maintenance_message TEXT DEFAULT 'We are currently performing maintenance. Please check back soon.'
       )
     `);
 
@@ -164,22 +167,59 @@ export async function initializeDatabase() {
       )
     `);
 
-    // Compatibility with existing database tables
+    // 11. OTP Verification Records
+    await createTable(`
+      CREATE TABLE IF NOT EXISTS otp_verifications (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_type TEXT NOT NULL,
+        account_id INTEGER NOT NULL,
+        purpose TEXT NOT NULL,
+        target_email TEXT NOT NULL,
+        otp_hash TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        expires_at INTEGER NOT NULL,
+        last_sent_at INTEGER NOT NULL,
+        consumed_at INTEGER,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    // 12. Daily OTP Action Limits
+    await createTable(`
+      CREATE TABLE IF NOT EXISTS otp_daily_limits (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_type TEXT NOT NULL,
+        account_id INTEGER NOT NULL,
+        purpose TEXT NOT NULL,
+        action_date TEXT NOT NULL,
+        successful_changes INTEGER NOT NULL DEFAULT 0,
+        UNIQUE(account_type, account_id, purpose, action_date)
+      )
+    `);
+
+    // Compatibility with existing databases
     const existingColumns = [
+      ["users", "name", "TEXT DEFAULT ''"],
       ["users", "updated_at", "TEXT"],
+
       ["services", "created_at", "TEXT"],
       ["services", "updated_at", "TEXT"],
+
       ["orders", "main_provider_order_id", "TEXT"],
       ["orders", "updated_at", "TEXT"],
+
       ["payments", "approved_at", "TEXT"],
       ["payments", "approved_by", "INTEGER"],
+
       ["settings", "logo", "TEXT DEFAULT ''"],
       ["settings", "favicon", "TEXT DEFAULT ''"],
       ["settings", "browser_title", "TEXT DEFAULT ''"],
       ["settings", "meta_description", "TEXT DEFAULT ''"],
       ["settings", "seo_keywords", "TEXT DEFAULT ''"],
       ["settings", "min_add_funds", "REAL NOT NULL DEFAULT 100"],
-      ["settings", "max_add_funds", "REAL NOT NULL DEFAULT 10000"]
+      ["settings", "max_add_funds", "REAL NOT NULL DEFAULT 10000"],
+      ["settings", "maintenance_mode", "INTEGER NOT NULL DEFAULT 0"],
+      ["settings", "maintenance_message", "TEXT DEFAULT 'We are currently performing maintenance. Please check back soon.'"]
     ];
 
     for (const [table, column, definition] of existingColumns) {
@@ -218,7 +258,19 @@ export async function initializeDatabase() {
       WHERE utr IS NOT NULL AND TRIM(utr) != ''
     `);
 
-    // Useful database indexes
+    // OTP lookup index
+    await db.execute(`
+      CREATE INDEX IF NOT EXISTS idx_otp_account_purpose
+      ON otp_verifications(account_type, account_id, purpose, created_at)
+    `);
+
+    // OTP expiry lookup index
+    await db.execute(`
+      CREATE INDEX IF NOT EXISTS idx_otp_expiry
+      ON otp_verifications(expires_at)
+    `);
+
+    // Customer and Order indexes
     await db.execute(`
       CREATE INDEX IF NOT EXISTS idx_orders_user_id
       ON orders(user_id)
