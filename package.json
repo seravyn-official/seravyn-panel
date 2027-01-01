@@ -1,3 +1,4 @@
+
 {
   "name": "seravyn-panel",
   "version": "1.0.0",
@@ -7,10 +8,15 @@
   "scripts": {
     "start": "node server.js"
   },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
-    "express": "^4.18.2",
     "@libsql/client": "^0.14.0",
     "bcryptjs": "^2.4.3",
-    "cors": "^2.8.5"
+    "cors": "^2.8.5",
+    "exceljs": "^4.4.0",
+    "express": "^4.18.2",
+    "nodemailer": "^7.0.10"
   }
 }
