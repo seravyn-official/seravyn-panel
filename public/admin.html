@@ -512,13 +512,24 @@
                 </table>
               </div>
 
+            </div>
+                              <tbody>
+                    <tr>
+                      <td colspan="7">Loading payments...</td>
+                    </tr>
+                  </tbody>
+
+                </table>
+              </div>
+
               <div class="admin-note">
                 Payment approval must credit a customer's wallet
                 only once. Duplicate UTR records must be rejected.
               </div>
 
             </div>
-                      </section>
+
+          </section>
                     <!-- SERVICES -->
 
           <section data-admin-page="services">
@@ -720,21 +731,38 @@
 
               <h3>Maintenance Mode</h3>
 
-              <form id="maintenance-form" class="admin-form">
+              <div class="admin-note">
+                When enabled, customers will see the maintenance screen.
+                Admin access must remain available.
+              </div>
 
-                <label>
-                  <input type="checkbox" name="maintenance_mode">
-                  Enable Maintenance Mode
-                </label>
+              <label>
+                <input
+                  type="checkbox"
+                  id="maintenance-mode"
+                  name="maintenance_mode"
+                >
+                Enable Maintenance Mode
+              </label>
 
-                <label>Maintenance Message</label>
-                <textarea name="maintenance_message"></textarea>
+              <label for="maintenance-message">
+                Maintenance Message
+              </label>
 
-                <button type="submit" class="admin-btn">
-                  Save Maintenance Settings
-                </button>
+              <textarea
+                id="maintenance-message"
+                class="admin-input"
+                placeholder="Website is temporarily under maintenance."
+              ></textarea>
 
-              </form>
+              <button
+                type="button"
+                class="admin-btn"
+                id="save-maintenance-settings"
+              >
+                Save Maintenance Settings
+              </button>
+
             </div>
 
           </section>
@@ -746,60 +774,84 @@
 
             <div class="admin-card">
 
-              <h2>Design Customization</h2>
-              <p>Customize the appearance of your website.</p>
+              <h2>Website Design Customization</h2>
 
-              <form id="customization-form" class="admin-form">
+              <p>
+                Customize the appearance of different website sections.
+              </p>
 
-                <label>Header Background</label>
-                <input type="color" name="header_bg">
+              <div class="settings-section">
+                <h3>Header Customization</h3>
+                <textarea
+                  class="admin-input"
+                  data-customization-key="header"
+                  placeholder="Header customization settings"
+                ></textarea>
+              </div>
 
-                <label>Header Text Color</label>
-                <input type="color" name="header_text">
+              <div class="settings-section">
+                <h3>Footer Customization</h3>
+                <textarea
+                  class="admin-input"
+                  data-customization-key="footer"
+                  placeholder="Footer text, logo, color and social links"
+                ></textarea>
+              </div>
 
-                <label>Footer Background</label>
-                <input type="color" name="footer_bg">
+              <div class="settings-section">
+                <h3>Homepage Customization</h3>
+                <textarea
+                  class="admin-input"
+                  data-customization-key="homepage"
+                  placeholder="Homepage banners, headings, images and sections"
+                ></textarea>
+              </div>
 
-                <label>Footer Text Color</label>
-                <input type="color" name="footer_text">
+              <div class="settings-section">
+                <h3>Login & Registration Design</h3>
+                <textarea
+                  class="admin-input"
+                  data-customization-key="login"
+                  placeholder="Login and registration design settings"
+                ></textarea>
+              </div>
 
-                <label>Primary Color</label>
-                <input type="color" name="primary_color">
+              <div class="settings-section">
+                <h3>Typography</h3>
+                <textarea
+                  class="admin-input"
+                  data-customization-key="typography"
+                  placeholder="Website fonts and text sizes"
+                ></textarea>
+              </div>
 
-                <label>Secondary Color</label>
-                <input type="color" name="secondary_color">
+              <div class="settings-section">
+                <h3>Light Theme Colors</h3>
+                <textarea
+                  class="admin-input"
+                  data-customization-key="theme_light"
+                  placeholder="Light theme color settings"
+                ></textarea>
+              </div>
 
-                <label>Font Family</label>
-                <input type="text" name="font_family">
+              <div class="settings-section">
+                <h3>Dark Theme Colors</h3>
+                <textarea
+                  class="admin-input"
+                  data-customization-key="theme_dark"
+                  placeholder="Dark theme color settings"
+                ></textarea>
+              </div>
 
-                <button type="submit" class="admin-btn">
-                  Save Design
-                </button>
+              <div class="settings-section">
+                <h3>WhatsApp Button</h3>
+                <textarea
+                  class="admin-input"
+                  data-customization-key="whatsapp_button"
+                  placeholder="Button text, icon, color, position and visibility"
+                ></textarea>
+              </div>
 
-              </form>
-            </div>
-
-
-            <div class="admin-card">
-
-              <h3>Dark Mode Colors</h3>
-
-              <form id="dark-customization-form" class="admin-form">
-
-                <label>Dark Background</label>
-                <input type="color" name="dark_bg">
-
-                <label>Dark Text Color</label>
-                <input type="color" name="dark_text">
-
-                <label>Dark Primary Color</label>
-                <input type="color" name="dark_primary">
-
-                <button type="submit" class="admin-btn">
-                  Save Dark Mode Design
-                </button>
-
-              </form>
             </div>
 
           </section>
@@ -811,37 +863,42 @@
 
             <div class="admin-card">
 
-              <h2>Page Customization</h2>
-              <p>Customize individual customer panel pages.</p>
+              <h2>Customer Panel Page Customization</h2>
 
-              <form id="page-customization-form" class="admin-form">
+              <p>
+                Manage the content and design of individual customer pages.
+              </p>
 
-                <label>Select Page</label>
-                <select name="page" required>
-                  <option value="dashboard">Dashboard</option>
-                  <option value="services">Services</option>
-                  <option value="orders">Orders</option>
-                  <option value="wallet">Wallet</option>
-                  <option value="profile">Profile</option>
-                </select>
+              <div class="admin-note">
+                Page URLs and slugs remain fixed.
+                Each page can have its own customization.
+              </div>
 
-                <label>Page Heading</label>
-                <input type="text" name="heading">
+              <div class="admin-table-wrapper">
 
-                <label>Page Description</label>
-                <textarea name="description"></textarea>
+                <table
+                  class="admin-table"
+                  id="page-customizations-table"
+                >
 
-                <label>Page Background Color</label>
-                <input type="color" name="background_color">
+                  <thead>
+                    <tr>
+                      <th>Page</th>
+                      <th>Slug</th>
+                      <th>Customization</th>
+                    </tr>
+                  </thead>
 
-                <label>Page Text Color</label>
-                <input type="color" name="text_color">
+                  <tbody>
+                    <tr>
+                      <td colspan="3">Loading page settings...</td>
+                    </tr>
+                  </tbody>
 
-                <button type="submit" class="admin-btn">
-                  Save Page Customization
-                </button>
+                </table>
 
-              </form>
+              </div>
+
             </div>
 
           </section>
@@ -854,43 +911,22 @@
             <div class="admin-card">
 
               <h2>Language Management</h2>
-              <p>Manage customer panel translations.</p>
 
-              <form id="translation-form" class="admin-form">
+              <p>Manage customer-facing translations.</p>
 
-                <label>Language</label>
-                <select name="language" required>
-                  <option value="bn">Bengali</option>
-                  <option value="en">English</option>
-                  <option value="hi">Hindi</option>
-                </select>
-
-                <label>Translation Key</label>
-                <input type="text" name="key" required>
-
-                <label>Translated Text</label>
-                <textarea name="value" required></textarea>
-
-                <button type="submit" class="admin-btn">
-                  Save Translation
-                </button>
-
-              </form>
-            </div>
-
-
-            <div class="admin-card">
-
-              <h3>Existing Translations</h3>
+              <div class="admin-note">
+                Supported languages: Bengali, English and Hindi.
+              </div>
 
               <div class="admin-table-wrapper">
+
                 <table class="admin-table" id="translations-table">
 
                   <thead>
                     <tr>
                       <th>Language</th>
-                      <th>Key</th>
-                      <th>Translation</th>
+                      <th>Translation Key</th>
+                      <th>Displayed Text</th>
                     </tr>
                   </thead>
 
@@ -901,6 +937,7 @@
                   </tbody>
 
                 </table>
+
               </div>
 
             </div>
@@ -915,10 +952,11 @@
             <div class="admin-card">
 
               <h2>Account Security</h2>
-              <p>
-                Change your account password using an OTP sent
-                to your registered email address.
-              </p>
+              <p>Change your Admin account password using an OTP sent to your registered email.</p>
+
+              <div class="admin-note">
+                The verification code is valid for 5 minutes. You can request a new code after the resend cooldown.
+              </div>
 
               <div id="admin-change-password-message" class="admin-message"></div>
 
@@ -949,12 +987,8 @@
                   required
                 >
 
-                <button
-                  type="button"
-                  class="admin-btn"
-                  id="admin-change-request-otp"
-                >
-                  Send OTP
+                <button type="button" class="admin-btn" id="admin-change-request-otp">
+                  Send OTP to Registered Email
                 </button>
 
                 <button type="submit" class="admin-btn">
@@ -975,6 +1009,8 @@
 
   </div>
 
+
+  <!-- ADMIN JAVASCRIPT -->
 
   <script src="/js/admin.js"></script>
 
