@@ -12,24 +12,38 @@ const transporter = nodemailer.createTransport({
 });
 
 export async function sendOtpEmail(email, otp, purpose) {
-  if (!process.env.SMTP_HOST ||
-      !process.env.SMTP_USER ||
-      !process.env.SMTP_PASS) {
+  if (
+    !process.env.SMTP_HOST ||
+    !process.env.SMTP_USER ||
+    !process.env.SMTP_PASS
+  ) {
     throw new Error("SMTP environment variables are not configured");
   }
 
   const subjects = {
     forgot_password: "SERAVYN - Password Reset OTP",
     change_password: "SERAVYN - Password Change OTP",
-    change_email: "SERAVYN - Email Change OTP"
+    change_email: "SERAVYN - Email Change OTP",
+    admin_forgot_password: "SERAVYN - Admin Password Reset OTP"
   };
 
-  const subject = subjects[purpose] || "SERAVYN - Verification OTP";
+  const headings = {
+    forgot_password: "Password Reset",
+    change_password: "Password Change Verification",
+    change_email: "Email Change Verification",
+    admin_forgot_password: "Admin Password Reset"
+  };
+
+  const subject =
+    subjects[purpose] || "SERAVYN - Verification OTP";
+
+  const heading =
+    headings[purpose] || "Email Verification";
 
   const html = `
     <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:25px;border:1px solid #ddd;border-radius:12px;">
       <h2 style="color:#635bdb;">SERAVYN</h2>
-      <h3>Email Verification</h3>
+      <h3>${heading}</h3>
       <p>Your verification OTP is:</p>
       <div style="font-size:32px;font-weight:bold;letter-spacing:8px;padding:18px;background:#f4f3ff;text-align:center;border-radius:8px;">
         ${otp}
