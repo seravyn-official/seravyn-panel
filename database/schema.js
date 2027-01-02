@@ -1,4 +1,3 @@
-
 "use strict";
 
 import { db } from "../config/database.js";
@@ -90,8 +89,7 @@ const schema = [
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   )`,
-
-  `CREATE TABLE IF NOT EXISTS otp_codes (
+     `CREATE TABLE IF NOT EXISTS otp_codes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     account_id INTEGER NOT NULL,
     purpose TEXT NOT NULL,
@@ -218,9 +216,7 @@ async function runMigrations() {
   await ensureColumn("otp_codes", "attempts", "INTEGER NOT NULL DEFAULT 0");
   await ensureColumn("otp_codes", "consumed_at", "TEXT");
   await ensureColumn("otp_codes", "created_at", "TEXT");
-
-
-  /* Daily action limit migrations */
+     /* Daily action limit migrations */
 
   await ensureColumn("daily_action_limits", "account_id", "INTEGER");
   await ensureColumn("daily_action_limits", "purpose", "TEXT");
@@ -264,6 +260,8 @@ async function runMigrations() {
   /* Order and payment index column checks */
 
   await ensureColumn("orders", "user_id", "INTEGER");
+  await ensureColumn("orders", "service_id", "INTEGER");
+  await ensureColumn("orders", "quantity", "INTEGER NOT NULL DEFAULT 1");
   await ensureColumn("orders", "status", "TEXT");
 
   await ensureColumn("payments", "user_id", "INTEGER");
@@ -392,20 +390,16 @@ export async function initializeDatabase() {
 
   try {
 
-    // Create tables first.
     for (const query of schema) {
       await db.execute(query);
     }
 
-    // Update older database tables.
     await runMigrations();
 
-    // Create indexes after migrations.
     for (const query of indexes) {
       await db.execute(query);
     }
 
-    // Insert default settings and pages.
     await insertDefaultData();
 
     console.log(
