@@ -151,7 +151,133 @@ const schema = [
     translation_value TEXT NOT NULL DEFAULT '',
     updated_at TEXT,
     UNIQUE(language_code, translation_key)
-  )`,
+  )`
+];
+
+
+/* =====================================
+   SAFE DATABASE MIGRATIONS
+   Existing data will NOT be deleted.
+===================================== */
+
+async function ensureColumn(tableName, columnName, definition) {
+
+  const result = await db.execute(
+    `PRAGMA table_info("${tableName}")`
+  );
+
+  const exists = result.rows.some(
+    row => row.name === columnName
+  );
+
+  if (!exists) {
+    await db.execute(
+      `ALTER TABLE "${tableName}"
+       ADD COLUMN "${columnName}" ${definition}`
+    );
+
+    console.log(
+      `SERAVYN: Added ${tableName}.${columnName}`
+    );
+  }
+}
+
+
+async function runMigrations() {
+
+  /* Admin account migrations */
+
+  await ensureColumn("admins", "name", "TEXT");
+  await ensureColumn("admins", "username", "TEXT");
+  await ensureColumn("admins", "email", "TEXT");
+  await ensureColumn("admins", "password_hash", "TEXT");
+  await ensureColumn("admins", "is_active", "INTEGER NOT NULL DEFAULT 1");
+  await ensureColumn("admins", "created_at", "TEXT");
+  await ensureColumn("admins", "updated_at", "TEXT");
+
+
+  /* Customer account migrations */
+
+  await ensureColumn("users", "name", "TEXT");
+  await ensureColumn("users", "username", "TEXT");
+  await ensureColumn("users", "email", "TEXT");
+  await ensureColumn("users", "mobile", "TEXT");
+  await ensureColumn("users", "password_hash", "TEXT");
+  await ensureColumn("users", "balance", "REAL NOT NULL DEFAULT 0");
+  await ensureColumn("users", "is_blocked", "INTEGER NOT NULL DEFAULT 0");
+  await ensureColumn("users", "created_at", "TEXT");
+  await ensureColumn("users", "updated_at", "TEXT");
+
+
+  /* OTP migrations */
+
+  await ensureColumn("otp_codes", "account_id", "INTEGER");
+  await ensureColumn("otp_codes", "purpose", "TEXT");
+  await ensureColumn("otp_codes", "otp_hash", "TEXT");
+  await ensureColumn("otp_codes", "expires_at", "TEXT");
+  await ensureColumn("otp_codes", "attempts", "INTEGER NOT NULL DEFAULT 0");
+  await ensureColumn("otp_codes", "consumed_at", "TEXT");
+  await ensureColumn("otp_codes", "created_at", "TEXT");
+
+
+  /* Daily action limit migrations */
+
+  await ensureColumn("daily_action_limits", "account_id", "INTEGER");
+  await ensureColumn("daily_action_limits", "purpose", "TEXT");
+  await ensureColumn("daily_action_limits", "action_date", "TEXT");
+  await ensureColumn("daily_action_limits", "count", "INTEGER NOT NULL DEFAULT 0");
+
+
+  /* Website settings migrations */
+
+  await ensureColumn("settings", "panel_name", "TEXT NOT NULL DEFAULT 'SERAVYN'");
+  await ensureColumn("settings", "upi_id", "TEXT");
+  await ensureColumn("settings", "whatsapp", "TEXT");
+  await ensureColumn("settings", "notice", "TEXT");
+  await ensureColumn("settings", "logo", "TEXT");
+  await ensureColumn("settings", "favicon", "TEXT");
+  await ensureColumn("settings", "browser_title", "TEXT");
+  await ensureColumn("settings", "meta_description", "TEXT");
+  await ensureColumn("settings", "seo_keywords", "TEXT");
+  await ensureColumn("settings", "min_add_funds", "REAL NOT NULL DEFAULT 1");
+  await ensureColumn("settings", "max_add_funds", "REAL NOT NULL DEFAULT 10000");
+  await ensureColumn("settings", "maintenance_mode", "INTEGER NOT NULL DEFAULT 0");
+  await ensureColumn("settings", "maintenance_message", "TEXT");
+  await ensureColumn("settings", "updated_at", "TEXT");
+
+
+  /* Page customization migrations */
+
+  await ensureColumn("page_customizations", "page_name", "TEXT");
+  await ensureColumn("page_customizations", "content_json", "TEXT NOT NULL DEFAULT '{}'");
+  await ensureColumn("page_customizations", "updated_at", "TEXT");
+
+
+  /* Translation migrations */
+
+  await ensureColumn("translations", "language_code", "TEXT");
+  await ensureColumn("translations", "translation_key", "TEXT");
+  await ensureColumn("translations", "translation_value", "TEXT NOT NULL DEFAULT ''");
+  await ensureColumn("translations", "updated_at", "TEXT");
+
+
+  /* Order and payment index column checks */
+
+  await ensureColumn("orders", "user_id", "INTEGER");
+  await ensureColumn("orders", "status", "TEXT");
+
+  await ensureColumn("payments", "user_id", "INTEGER");
+  await ensureColumn("payments", "status", "TEXT");
+
+  await ensureColumn("wallet_transactions", "user_id", "INTEGER");
+}
+
+
+/* =====================================
+   DATABASE INDEXES
+===================================== */
+
+const indexes = [
 
   `CREATE INDEX IF NOT EXISTS idx_users_email
     ON users(email)`,
@@ -180,59 +306,6 @@ const schema = [
 
 
 /* =====================================
-   SAFE DATABASE MIGRATIONS
-   Existing data will NOT be deleted.
-===================================== */
-
-async function ensureColumn(tableName, columnName, definition) {
-
-  const result = await db.execute(
-    `PRAGMA table_info("${tableName}")`
-  );
-
-  const exists = result.rows.some(
-    row => row.name === columnName
-  );
-
-  if (!exists) {
-
-    await db.execute(
-      `ALTER TABLE "${tableName}"
-       ADD COLUMN "${columnName}" ${definition}`
-    );
-
-    console.log(
-      `SERAVYN: Added ${tableName}.${columnName}`
-    );
-  }
-}
-
-async function runMigrations() {
-
-  // Website settings.
-  await ensureColumn("settings", "panel_name", "TEXT NOT NULL DEFAULT 'SERAVYN'");
-  await ensureColumn("settings", "upi_id", "TEXT");
-  await ensureColumn("settings", "whatsapp", "TEXT");
-  await ensureColumn("settings", "notice", "TEXT");
-  await ensureColumn("settings", "logo", "TEXT");
-  await ensureColumn("settings", "favicon", "TEXT");
-  await ensureColumn("settings", "browser_title", "TEXT");
-  await ensureColumn("settings", "meta_description", "TEXT");
-  await ensureColumn("settings", "seo_keywords", "TEXT");
-  await ensureColumn("settings", "min_add_funds", "REAL NOT NULL DEFAULT 1");
-  await ensureColumn("settings", "max_add_funds", "REAL NOT NULL DEFAULT 10000");
-  await ensureColumn("settings", "maintenance_mode", "INTEGER NOT NULL DEFAULT 0");
-  await ensureColumn("settings", "maintenance_message", "TEXT");
-  await ensureColumn("settings", "updated_at", "TEXT");
-
-  // Page customization migrations.
-  await ensureColumn("page_customizations", "page_name", "TEXT");
-  await ensureColumn("page_customizations", "content_json", "TEXT NOT NULL DEFAULT '{}'");
-  await ensureColumn("page_customizations", "updated_at", "TEXT");
-}
-
-
-/* =====================================
    INITIAL DEFAULT DATA
 ===================================== */
 
@@ -256,6 +329,7 @@ async function insertDefaultData() {
       'আমাদের ওয়েবসাইট বর্তমানে রক্ষণাবেক্ষণের কাজ চলছে। অনুগ্রহ করে কিছুক্ষণ পরে আবার চেষ্টা করুন।'
     )
   `);
+
 
   const customizationKeys = [
     "header",
@@ -281,6 +355,7 @@ async function insertDefaultData() {
       args: [key, "{}"]
     });
   }
+
 
   const pages = [
     ["dashboard", "Dashboard"],
@@ -317,12 +392,20 @@ export async function initializeDatabase() {
 
   try {
 
+    // Create tables first.
     for (const query of schema) {
       await db.execute(query);
     }
 
+    // Update older database tables.
     await runMigrations();
 
+    // Create indexes after migrations.
+    for (const query of indexes) {
+      await db.execute(query);
+    }
+
+    // Insert default settings and pages.
     await insertDefaultData();
 
     console.log(
