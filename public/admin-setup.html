@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SERAVYN - Initial Admin Setup</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      font-family: Arial, sans-serif;
+      background: #f4f3ff;
+    }
+    .card {
+      width: 100%;
+      max-width: 430px;
+      padding: 28px;
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 8px 30px #00000012;
+    }
+    h2 { text-align: center; color: #635bdb; }
+    p { text-align: center; color: #666; }
+    label { display: block; margin-top: 15px; font-weight: bold; }
+    input {
+      width: 100%;
+      padding: 12px;
+      margin-top: 7px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 15px;
+    }
+    button {
+      width: 100%;
+      padding: 13px;
+      margin-top: 22px;
+      border: 0;
+      border-radius: 8px;
+      background: #635bdb;
+      color: white;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:disabled { opacity: .6; }
+    #message { margin-top: 15px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h2>SERAVYN</h2>
+    <p>Initial Admin Account Setup</p>
+
+    <form id="setupForm">
+      <label for="setup_key">Setup Key</label>
+      <input id="setup_key" type="password" required autocomplete="off">
+
+      <label for="name">Full Name</label>
+      <input id="name" type="text" maxlength="100" required>
+
+      <label for="username">Username</label>
+      <input id="username" type="text" minlength="3" maxlength="50" required>
+
+      <label for="email">Email Address</label>
+      <input id="email" type="email" required>
+
+      <label for="password">Admin Password</label>
+      <input id="password" type="password" minlength="8" maxlength="128" required>
+
+      <button id="submitButton" type="submit">Create Admin Account</button>
+      <div id="message" role="status"></div>
+    </form>
+  </main>
+
+  <script>
+    const form = document.getElementById("setupForm");
+    const button = document.getElementById("submitButton");
+    const message = document.getElementById("message");
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      button.disabled = true;
+      message.textContent = "Creating Admin Account...";
+      message.style.color = "#555";
+
+      const payload = {
+        setup_key: document.getElementById("setup_key").value,
+        name: document.getElementById("name").value.trim(),
+        username: document.getElementById("username").value.trim(),
+        email: document.getElementById("email").value.trim(),
+        password: document.getElementById("password").value
+      };
+
+      try {
+        const response = await fetch("/api/auth/admin/setup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || "Admin account তৈরি করা যায়নি");
+        }
+
+        message.style.color = "green";
+        message.textContent = "Admin Account সফলভাবে তৈরি হয়েছে। এখন Render থেকে INITIAL_ADMIN_SETUP_KEY মুছে দিন।";
+        form.reset();
+      } catch (error) {
+        message.style.color = "red";
+        message.textContent = error.message || "Request সম্পন্ন হয়নি";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
